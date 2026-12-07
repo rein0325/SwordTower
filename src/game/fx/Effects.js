@@ -1,0 +1,175 @@
+import * as THREE from 'three';
+
+const _v = new THREE.Vector3();
+
+/** 粒子、衝擊波、傷害數字、畫面閃光、橫幅文字 */
+export class Effects {
+  constructor(scene, camera, overlay) {
+    this.scene = scene;
+    this.camera = camera;
+    this.overlay = overlay;
+    this.particles = [];
+    this.rings = [];
+    this.numbers = [];
+    this.sparkGeo = new THREE.BoxGeometry(0.09, 0.09, 0.09);
+    this.matCache = new Map();
+
+    this.flashEl = document.createElement('div');
+    this.flashEl.className = 'screen-flash';
+    overlay.appendChild(this.flashEl);
+    this.flashAlpha = 0;
+
+    this.vignetteEl = document.createElement('div');
+    this.vignetteEl.className = 'hurt-vignette';
+    overlay.appendChild(this.vignetteEl);
+    this.vignette = 0;
+
+    this.bannerEl = document.createElement('div');
+    this.bannerEl.className = 'banner';
+    overlay.appendChild(this.bannerEl);
+    this.bannerLife = 0;
+
+    this.toastBox = document.createElement('div');
+    this.toastBox.className = 'toasts';
+    overlay.appendChild(this.toastBox);
+  }
+
+  toast(text, color = '#ffffff') {
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.textContent = text;
+    el.style.borderLeftColor = color;
+    el.style.color = color;
+    this.toastBox.appendChild(el);
+    while (this.toastBox.children.length > 6) this.toastBox.firstChild.remove();
+    setTimeout(() => el.classList.add('out'), 3800);
+    setTimeout(() => el.remove(), 4300);
+  }
+
+  mat(color) {
+    if (!this.matCache.has(color)) {
+      this.matCache.set(color, new THREE.MeshBasicMaterial({ color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    }
+    return this.matCache.get(color);
+  }
+
+  sparks(pos, color, count = 10, speed = 4) {
+    const mat = this.mat(color);
+    for (let i = 0; i < count; i++) {
+      const m = new THREE.Mesh(this.sparkGeo, mat);
+      m.position.copy(pos);
+      const v = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.8 + 0.1, Math.random() - 0.5).normalize().multiplyScalar(speed * (0.4 + Math.random() * 0.8));
+      const life = 0.35 + Math.random() * 0.35;
+      this.scene.add(m);
+      this.particles.push({ m, v, life, max: life });
+    }
+  }
+
+  ring(pos, color, radius, life = 0.35) {
+    const m = new THREE.Mesh(
+      new THREE.RingGeometry(0.85, 1, 48),
+      new THREE.MeshBasicMaterial({ color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
+    );
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(pos.x, 0.08, pos.z);
+    this.scene.add(m);
+    this.rings.push({ m, radius, life, max: life });
+  }
+
+  project(x, y, z) {
+    _v.set(x, y, z).project(this.camera);
+    if (_v.z > 1) return null;
+    const w = this.overlay.clientWidth;
+    const h = this.overlay.clientHeight;
+    return { x: (_v.x * 0.5 + 0.5) * w, y: (-_v.y * 0.5 + 0.5) * h };
+  }
+
+  damageNumber(pos, text, kind = 'normal') {
+    const el = document.createElement('div');
+    el.className = `dmg dmg-${kind}`;
+    el.textContent = text;
+    this.overlay.appendChild(el);
+    this.numbers.push({ el, pos: pos.clone(), life: 0.9, max: 0.9, dx: (Math.random() - 0.5) * 30 });
+  }
+
+  flash(strength = 0.6) {
+    this.flashAlpha = Math.max(this.flashAlpha, strength);
+  }
+
+  hurt(strength = 0.7) {
+    this.vignette = Math.max(this.vignette, strength);
+  }
+
+  banner(text, kind = 'normal', life = 1.3) {
+    this.bannerEl.textContent = text;
+    this.bannerEl.className = `banner banner-${kind} show`;
+    void this.bannerEl.offsetWidth;
+    this.bannerLife = life;
+  }
+
+  update(dt, realDt) {
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.life -= dt;
+      p.v.y -= 9 * dt;
+      p.m.position.addScaledVector(p.v, dt);
+      if (p.m.position.y < 0.03) {
+        p.m.position.y = 0.03;
+        p.v.multiplyScalar(0.5);
+      }
+      p.m.scale.setScalar(Math.max(0.01, p.life / p.max));
+      if (p.life <= 0) {
+        this.scene.remove(p.m);
+        this.particles.splice(i, 1);
+      }
+    }
+    for (let i = this.rings.length - 1; i >= 0; i--) {
+      const r = this.rings[i];
+      r.life -= dt;
+      const k = 1 - r.life / r.max;
+      r.m.scale.setScalar(0.2 + r.radius * k);
+      r.m.material.opacity = 1 - k;
+      if (r.life <= 0) {
+        this.scene.remove(r.m);
+        r.m.geometry.dispose();
+        r.m.material.dispose();
+        this.rings.splice(i, 1);
+      }
+    }
+    for (let i = this.numbers.length - 1; i >= 0; i--) {
+      const n = this.numbers[i];
+      n.life -= realDt;
+      const k = 1 - n.life / n.max;
+      const sp = this.project(n.pos.x, n.pos.y + k * 0.8, n.pos.z);
+      if (sp) {
+        n.el.style.transform = `translate(${sp.x + n.dx * k}px, ${sp.y}px) translate(-50%, -50%) scale(${k < 0.12 ? 1.5 - k * 4 : 1})`;
+        n.el.style.opacity = n.life < 0.3 ? n.life / 0.3 : 1;
+      } else n.el.style.opacity = 0;
+      if (n.life <= 0) {
+        n.el.remove();
+        this.numbers.splice(i, 1);
+      }
+    }
+    this.flashAlpha = Math.max(0, this.flashAlpha - realDt * 3);
+    this.flashEl.style.opacity = this.flashAlpha;
+    this.vignette = Math.max(0, this.vignette - realDt * 1.5);
+    this.vignetteEl.style.opacity = this.vignette;
+    if (this.bannerLife > 0) {
+      this.bannerLife -= realDt;
+      if (this.bannerLife <= 0) this.bannerEl.classList.remove('show');
+    }
+  }
+
+  clear() {
+    for (const p of this.particles) this.scene.remove(p.m);
+    for (const r of this.rings) this.scene.remove(r.m);
+    for (const n of this.numbers) n.el.remove();
+    this.particles = [];
+    this.rings = [];
+    this.numbers = [];
+    this.flashAlpha = 0;
+    this.vignette = 0;
+    this.bannerLife = 0;
+    this.bannerEl.classList.remove('show');
+  }
+}

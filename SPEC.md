@@ -1,0 +1,808 @@
+# PROJECT: TOWER — 程式規格書
+
+> 版本：原型 v0.3（企畫書第一～三階段＋第四階段的生活技能、裝備製作、技能熟練度），程式已模組化。
+> 企畫內容請看 [writing-block.md](writing-block.md)；本文件說明**程式怎麼組成、每個系統在哪個檔案、要改什麼去哪裡改**。
+
+---
+
+## 目錄
+
+1. [快速開始](#1-快速開始)
+2. [技術架構與模組原則](#2-技術架構與模組原則)
+3. [檔案總覽](#3-檔案總覽)
+4. [系統 → 程式對照表](#4-系統--程式對照表)（**最常用，要改東西先看這裡**）
+5. [主迴圈、事件與狀態機](#5-主迴圈事件與狀態機)
+6. [各系統詳細規格](#6-各系統詳細規格)
+7. [數值調整速查](#7-數值調整速查)
+8. [常見修改教學](#8-常見修改教學)
+9. [存檔格式](#9-存檔格式)
+10. [測試與除錯](#10-測試與除錯)
+11. [已知限制與待辦](#11-已知限制與待辦)
+
+> 以下路徑若沒有特別寫出前綴，`game/` 代表 `src/game/`，`data/` 代表 `src/data/`，`ui/` 代表 `src/ui/`。
+
+---
+
+## 1. 快速開始
+
+```powershell
+cd C:\Users\user\Documents\code\SAO
+npm install      # 第一次或套件有變動時
+npm run dev      # 開發伺服器 http://localhost:5173（改檔案會自動重新載入）
+npm run build    # 輸出正式版到 dist/
+```
+
+## 2. 技術架構與模組原則
+
+| 項目 | 技術 |
+|---|---|
+| 3D 渲染 | Three.js（`MeshToonMaterial` 三階卡通光影） |
+| 介面 | React 19（只負責 HUD、選單、對話） |
+| 建置 | Vite |
+| 存檔 | 瀏覽器 `localStorage` |
+| 音效 | Web Audio 即時合成（無音檔） |
+| 美術 | 全部用 Three.js 基本幾何體拼成（無外部素材） |
+
+### 分層
+
+```
+data/            純資料：數值、物品、任務、NPC。改平衡只動這裡。
+game/core/       基礎設施：事件匯流排、輸入
+game/model/      純資料模型（不含 Three.js）：角色成長、任務狀態，可存檔
+game/entities/   場景中的物件：玩家、敵人、BOSS、NPC、掉落物、採集點、製作設施，以及它們的模型與動畫
+game/systems/    遊戲規則：戰鬥、碰撞、安全區、成長、任務、對話、互動、熟練度、採集、製作、消耗品、持續效果、存檔、鏡頭、HUD 快照
+game/world/      場景搭建：地形、營地、材質
+game/fx/         演出：特效、音效
+game/utils/      共用工具（數學）
+game/Game.js     組裝所有模組、主迴圈、遊戲流程狀態
+ui/              React 介面：只讀 Game 的快照、呼叫系統的公開方法
+```
+
+### 模組原則（之後寫新功能請遵守）
+
+1. **一個檔案只負責一件事。** 新功能優先新增一個 system 或 entity，不要把邏輯堆回 `Game.js`。
+2. **`Game.js` 只做組裝與流程。** 規則寫在 `systems/`，物件行為寫在 `entities/`。
+3. **系統之間用事件溝通。** 例如擊殺敵人時發出 `enemyKilled`，成長系統和任務系統各自處理，互不直接呼叫（見 [5.2](#52-事件)）。
+4. **資料和邏輯分開。** 數值放 `data/`，可存檔的狀態放 `model/`，兩者都不碰 Three.js。
+5. **遊戲邏輯不碰 React，React 不碰 Three.js。** 介面透過 `snapshot()` 讀資料，透過系統的公開方法改資料。
+6. **模型、動畫和行為分開。** 例如玩家：`playerModel.js`（模型）、`PlayerAnimator.js`（動畫）、`Player.js`（行為）。
+
+---
+
+## 3. 檔案總覽
+
+```
+SAO/
+├─ index.html / vite.config.js / package.json
+├─ writing-block.md        企畫書
+├─ SPEC.md                 本文件
+└─ src/
+   ├─ main.jsx             React 進入點
+   ├─ App.jsx              建立 Game、掛載 HUD
+   ├─ index.css            所有介面樣式
+   │
+   ├─ data/                ── 資料（調數值改這裡）──
+   │  ├─ config.js         玩家動作、敵人種類、BOSS、世界配置（含安全區）
+   │  ├─ progression.js    基礎能力、升級曲線、屬性點、背包大小
+   │  ├─ items.js          稀有度、裝備底材（掉落／鍛造）、詞條、固定裝備、材料、rollItem / makeUnique / craftItem
+   │  ├─ quests.js         任務內容、NPC 資料
+   │  ├─ lifeskills.js     熟練度種類與升級曲線、戰鬥熟練度、採集點種類
+   │  ├─ recipes.js        製作設施、配方、裝備分解
+   │  └─ consumables.js    料理與藥劑（回復、持續效果）
+   │
+   ├─ game/
+   │  ├─ Game.js           組裝、主迴圈、流程狀態（新遊戲／繼續／暫停／選單／結束）
+   │  │
+   │  ├─ core/
+   │  │  ├─ EventBus.js    事件匯流排（on / emit）
+   │  │  └─ Input.js       鍵盤滑鼠、輸入緩衝
+   │  │
+   │  ├─ model/            ── 可存檔的資料模型 ──
+   │  │  ├─ Character.js   等級、屬性、裝備、背包、材料、消耗品、熟練度、能力值計算
+   │  │  └─ QuestLog.js    任務狀態與進度
+   │  │
+   │  ├─ entities/         ── 場景物件 ──
+   │  │  ├─ Player.js          玩家狀態機與操作
+   │  │  ├─ PlayerAnimator.js  玩家程序化動畫（揮劍軌跡、翻滾、格檔姿勢、刀光）
+   │  │  ├─ playerModel.js     玩家／NPC 模型組裝、SwordTrail 刀光
+   │  │  ├─ Slime.js           一般敵人（森林、岩殼史萊姆共用）
+   │  │  ├─ Boss.js            BOSS AI 與招式
+   │  │  ├─ bossModel.js       BOSS 模型
+   │  │  ├─ Npc.js             營地 NPC
+   │  │  ├─ LootManager.js     地上掉落物（光柱、自動撿取）
+   │  │  ├─ GatherNode.js      採集點（藥草叢、礦脈、池塘）：可採狀態與重生
+   │  │  ├─ gatherModels.js    採集點模型
+   │  │  ├─ CraftStation.js    製作設施（鍛造台、營火鍋、調藥桌）
+   │  │  └─ stationModels.js   製作設施模型
+   │  │
+   │  ├─ systems/          ── 遊戲規則 ──
+   │  │  ├─ CombatSystem.js     命中判定、傷害、格檔／完美格檔／閃避／破防
+   │  │  ├─ CollisionSystem.js  障礙物、NPC、安全區邊界、地圖邊界、角色互推
+   │  │  ├─ SafeZoneSystem.js   營地安全區判定與進出提示
+   │  │  ├─ ProgressionSystem.js 經驗升級、掉落、撿取、套用能力值、配點與換裝
+   │  │  ├─ QuestSystem.js      任務進度、接受、回報與獎勵、NPC 標記
+   │  │  ├─ DialogSystem.js     NPC 對話內容與選項處理
+   │  │  ├─ InteractionSystem.js F 鍵互動：找最近的 NPC／設施／採集點，交給對應系統
+   │  │  ├─ ProficiencySystem.js 熟練度累積、升級，以及所有熟練度加成的計算
+   │  │  ├─ GatheringSystem.js  採集、挖礦、釣魚（讀條、上鉤判定、收穫、釣線）
+   │  │  ├─ CraftingSystem.js   鍛造、烹飪、製藥、裝備分解
+   │  │  ├─ ConsumableSystem.js 使用料理／藥劑、快捷欄（E）
+   │  │  ├─ BuffSystem.js       持續效果（計時、回血、能力值加成）
+   │  │  ├─ SaveSystem.js       存檔／讀檔（localStorage）
+   │  │  ├─ CameraController.js 第三人稱鏡頭、滑鼠視角、震動、WASD 方向換算
+   │  │  └─ HudSnapshot.js      產生給 React 的 HUD 快照
+   │  │
+   │  ├─ world/
+   │  │  ├─ world.js       地形、光源、樹、岩石、BOSS 廣場、高塔、雲
+   │  │  ├─ camp.js        起始營地（帳篷、營火、木箱、圍欄、告示牌）
+   │  │  └─ materials.js   卡通材質、mesh 工具、固定亂數
+   │  │
+   │  ├─ fx/
+   │  │  ├─ Effects.js     粒子、衝擊波、傷害數字、閃光、橫幅、提示訊息
+   │  │  └─ audio.js       合成音效
+   │  │
+   │  └─ utils/
+   │     └─ math.js        lerp、ease、angleLerp、wrapAngle、distXZ
+   │
+   └─ ui/
+      ├─ Hud.jsx           標題、HUD、任務追蹤、暫停／死亡／通關畫面、選單快捷鍵
+      ├─ Menu.jsx          角色面板、背包（含料理藥劑、分解）、熟練度、任務清單、NPC 對話框
+      └─ CraftPanel.jsx    製作介面（配方清單）
+```
+
+### 誰可以呼叫誰
+
+```
+ui/ ──呼叫──▶ Game（流程）、game.progression、game.dialogs、game.crafting、game.consumables
+Game ──建立──▶ 所有 entities、systems、model
+entities ──呼叫──▶ game.combat、game.camera、game.safeZone、game.proficiency、game.consumables、game.buffs、game.effects、game.audio、game.events
+systems ──讀寫──▶ game.player、game.enemies、game.char、game.questLog …
+systems ◀──事件──▶ systems（透過 game.events）
+model、data ──不依賴──▶ 任何其他模組
+```
+
+---
+
+## 4. 系統 → 程式對照表
+
+> 格式：`檔案` › `函式`。數值類的修改大多只需要動 `data/`。
+
+### 4.1 戰鬥
+
+| 系統 | 邏輯 | 數值 |
+|---|---|---|
+| 移動、跑步 | `entities/Player.js` › `update()` 的 `idle/move`；方向由 `systems/CameraController.js` › `moveVector()` 換算 | `data/config.js` › `PLAYER.walkSpeed / runSpeed` |
+| 三段連擊 | `entities/Player.js` › `startAttack()`、`update()` 的 `attack` | `PLAYER.combo[]` |
+| 攻擊自動朝向 | `entities/Player.js` › `startAttack()` → `systems/CombatSystem.js` › `findTarget()` | `PLAYER.autoAimRange` |
+| 攻擊命中判定 | `systems/CombatSystem.js` › `playerAttack()`（扇形） | `combo[].range / arc` |
+| 傷害計算 | `systems/CombatSystem.js` › `damageEnemy()`；熟練度倍率在 `playerAttack()` 乘上 | 能力值（`data/progression.js`）、`PLAYER.staggerBonus` |
+| 旋風斬（Q） | `entities/Player.js` › `trySkill()`、`update()` 的 `skill`；冷卻與段數由 `systems/ProficiencySystem.js` › `whirlwind()` 決定 | `PLAYER.skill`、`WHIRLWIND_EXTRA_HIT` |
+| 閃避翻滾 | `entities/Player.js` › `update()` 的 `dodge`、`isInvulnerable()` | `PLAYER.dodge` |
+| 格檔判定總入口 | `systems/CombatSystem.js` › `enemyAttackPlayer()` | `PLAYER.block` |
+| 完美格檔／普通格檔／破防 | `systems/CombatSystem.js` › `perfectParry()`、`normalBlock()`、`guardBreak()` | `PLAYER.block` |
+| 開始格檔 | `entities/Player.js` › `startBlock()` | — |
+| 玩家受傷 | `entities/Player.js` › `takeHit()` | `PLAYER.hurtTime / invulnAfterHit` |
+| 防禦減傷 | `systems/CombatSystem.js` › `reduceDamage()` | `PLAYER.defenseK` |
+| 耐力 | `entities/Player.js` › `update()` 開頭（含料理加成）、`useStamina()` | `PLAYER.staminaRegen / staminaRegenDelay` |
+| 回復藥水（R） | `entities/Player.js` › `update()` 的 `potion` | `PLAYER.potion` |
+| 打擊停頓、慢動作 | 由 `CombatSystem` 設定 `game.hitstop / slowmo`；`Game.js` › `update()` 套用 | — |
+| 碰撞與推擠 | `systems/CollisionSystem.js` › `update()` | `WORLD.boundsRadius`；障礙物在 `world/world.js`、`world/camp.js` |
+
+### 4.2 敵人
+
+| 系統 | 邏輯 | 數值 |
+|---|---|---|
+| 一般敵人 AI | `entities/Slime.js` › `update()`（狀態機） | `data/config.js` › `ENEMY_TYPES` |
+| 一般敵人模型 | `entities/Slime.js` › `constructor()`（`shell: true` 加岩殼） | `ENEMY_TYPES[].color / scale` |
+| 敵人頭上血條 | `entities/Slime.js` › `updateUI()`；樣式 `index.css` › `.enemy-bar` | — |
+| BOSS AI | `entities/Boss.js` › `update()`、`chooseAction()`、`updateAttack()` | `data/config.js` › `BOSS` |
+| BOSS 模型 | `entities/bossModel.js` › `buildGolem()` | — |
+| BOSS 姿勢動畫 | `entities/Boss.js` › `applyPose()`（各招式姿勢寫在 `updateAttack()`） | — |
+| BOSS 攻擊提示（眼睛紅光） | `entities/Boss.js` › `updateAttack()` 開頭 + `applyPose()` 眼睛區塊 | `BOSS.flashLead` |
+| BOSS 重擊紅圈 | `entities/Boss.js` › `indicator`、`updateAttack()` 的 `slam` | `BOSS.attacks.slam` |
+| BOSS 暴怒 | `entities/Boss.js` › `takeDamage()` | `BOSS.phase2` |
+| BOSS 重生 | `Game.js` › `updateBossRespawn()` | `BOSS.respawnTime` |
+| 脫離追擊 | 史萊姆：`entities/Slime.js` 的 `return` 狀態；BOSS：`entities/Boss.js` › `update()` 開頭與 `return` 狀態 | `WORLD.slimeLeash / bossLeash` |
+| 敵人配置 | `Game.js` › `constructor()` 依 `WORLD.enemies` 建立 | `WORLD.enemies` |
+
+### 4.3 角色成長
+
+| 系統 | 邏輯 | 數值 |
+|---|---|---|
+| 能力值計算 | `model/Character.js` › `recalc()` | `data/progression.js` › `BASE_STATS / LEVEL_GROWTH` |
+| 經驗與升級 | `model/Character.js` › `addExp()`；演出在 `systems/ProgressionSystem.js` › `gainExp()` | `LEVEL` |
+| 屬性點分配 | `systems/ProgressionSystem.js` › `allocate()` → `model/Character.js` › `allocate()` | `ATTRIBUTES` |
+| 能力值套用到玩家 | `systems/ProgressionSystem.js` › `applyStats()`（含劍身光色） | — |
+| 擊殺獎勵 | `systems/ProgressionSystem.js` › `onEnemyKilled()`（監聽 `enemyKilled`） | `ENEMY_TYPES[].exp`、`BOSS.exp` |
+
+### 4.4 裝備與背包
+
+| 系統 | 邏輯 | 數值 |
+|---|---|---|
+| 隨機詞條裝備 | `data/items.js` › `rollItem(level, minRarity)` | `BASES / AFFIXES / RARITY` |
+| 固定詞條裝備 | `data/items.js` › `makeUnique(id)` | `UNIQUE_ITEMS` |
+| 掉落判定 | `systems/ProgressionSystem.js` › `onEnemyKilled()` | `ENEMY_TYPES[].drops`、`BOSS.firstKillDrop` |
+| 地上掉落物 | `entities/LootManager.js` › `spawn()`、`update()` | — |
+| 撿取／給予物品 | `systems/ProgressionSystem.js` › `pickUpItem()`、`giveItem()` | `BAG_SIZE` |
+| 裝備／卸下／丟棄 | `systems/ProgressionSystem.js` › `equip / unequip / discard` → `model/Character.js` 同名方法 | — |
+| 材料 | `model/Character.js` › `addMaterial / useMaterial` | `data/items.js` › `MATERIALS` |
+| 背包介面 | `ui/Menu.jsx` › `BagTab`、`ItemCard` | — |
+| 角色面板介面 | `ui/Menu.jsx` › `CharacterTab` | — |
+
+### 4.5 任務、NPC、營地
+
+| 系統 | 邏輯 | 資料 |
+|---|---|---|
+| 任務狀態 | `model/QuestLog.js`（`status / accept / onKill / refreshCollect / complete`） | `data/quests.js` › `QUESTS` |
+| 擊殺／收集進度 | `systems/QuestSystem.js` › `onEnemyKilled()`（監聽 `enemyKilled`） | `objective` |
+| 接受任務 | `systems/QuestSystem.js` › `accept()` | — |
+| 回報與獎勵 | `systems/QuestSystem.js` › `turnIn()`、`describeReward()` | `QUESTS[].reward` |
+| NPC 頭上 ! ? | `systems/QuestSystem.js` › `npcMark()` → `entities/Npc.js` › `updateUI()` | — |
+| NPC 模型與轉頭 | `entities/Npc.js`（模型沿用 `playerModel.js`） | `NPCS[].look` |
+| 互動偵測（F） | `systems/InteractionSystem.js` › `update()`、`activate()` | `PLAYER.interactRange` |
+| 對話內容與選項 | `systems/DialogSystem.js` › `build()`、`action()` | `NPCS[].greeting`、`QUESTS[].desc / completeText` |
+| 對話框介面 | `ui/Menu.jsx` › `Dialog` | — |
+| 藥師休息 | `systems/DialogSystem.js` › `action()` 的 `heal` | `NPCS[].service: 'heal'` |
+| 營地場景 | `world/camp.js` › `buildCamp()` | `WORLD.camp` |
+| 安全區判定與提示 | `systems/SafeZoneSystem.js` › `isSafe()`、`update()` | `WORLD.safeRadius` |
+| 敵人進不了營地 | `systems/CollisionSystem.js` › `update()` | — |
+| 營地內不受傷 | `systems/CombatSystem.js` › `enemyAttackPlayer()` 開頭 | — |
+| HUD 任務追蹤 | `systems/QuestSystem.js` › `tracked()` → `ui/Hud.jsx` › `QuestTracker` | — |
+| 任務清單 | `systems/QuestSystem.js` › `all()` → `ui/Menu.jsx` › `QuestTab` | — |
+
+### 4.6 世界、鏡頭、演出
+
+| 系統 | 位置 |
+|---|---|
+| 地形、樹、岩石、石柱、高塔、雲、光源 | `world/world.js` › `buildWorld()` |
+| 營地 | `world/camp.js` › `buildCamp()` |
+| 營火閃爍 | `Game.js` › `updateFire()` |
+| 第三人稱鏡頭、滑鼠視角、靈敏度 | `systems/CameraController.js` › `update()` |
+| 鏡頭震動 | `systems/CameraController.js` › `shake()` |
+| 陰影跟隨玩家 | `systems/CameraController.js` › `update()` 末段 |
+| 滑鼠鎖定、暫停 | `Game.js` › `lockPointer()`、`bindDomEvents()` |
+| 玩家模型 | `entities/playerModel.js` › `buildPlayerModel(opts)` |
+| 玩家動畫 | `entities/PlayerAnimator.js` › `animatePlayer()`、`POSE`、`SWINGS` |
+| 刀光拖尾 | `entities/playerModel.js` › `SwordTrail` |
+| 火花、衝擊波 | `fx/Effects.js` › `sparks()`、`ring()` |
+| 傷害數字 | `fx/Effects.js` › `damageNumber()`；樣式 `.dmg-*` |
+| 閃光、受傷暗角 | `fx/Effects.js` › `flash()`、`hurt()` |
+| 中央橫幅 | `fx/Effects.js` › `banner()`；樣式 `.banner-*` |
+| 右側提示訊息 | `fx/Effects.js` › `toast()`；樣式 `.toast` |
+| 音效 | `fx/audio.js` › `Sfx` |
+| 卡通材質 | `world/materials.js` › `toon()` |
+
+### 4.7 介面與流程
+
+| 系統 | 位置 |
+|---|---|
+| 新遊戲／繼續／重生／回到遊戲 | `Game.js` › `newGame()`、`continueGame()`、`respawn()`、`resume()` |
+| 首殺 BOSS、死亡的結束演出 | `Game.js` › `beginEnding()`（首殺由 `bossFirstKill` 事件觸發） |
+| 標題畫面 | `ui/Hud.jsx` › `TitleScreen` |
+| 血條、耐力、經驗、技能欄、BOSS 血條、互動提示 | `ui/Hud.jsx` › `Hud` |
+| 暫停、死亡、通關畫面 | `ui/Hud.jsx` 底部 |
+| 開啟選單（Tab / C / I） | `Game.js` › `update()` → `openMenu()` |
+| 關閉選單／對話（Tab / Esc） | `ui/Hud.jsx` › `useEffect` 的 `onKey` |
+| 操作說明 | `ui/Hud.jsx` › `CONTROLS` |
+| HUD 快照內容 | `systems/HudSnapshot.js` › `buildHudSnapshot()` |
+| 存檔／讀檔 | `systems/SaveSystem.js` › `save()`、`load()` |
+| 製作介面 | `ui/CraftPanel.jsx`（資料：`systems/CraftingSystem.js` › `snapshot()`） |
+| 熟練度分頁 | `ui/Menu.jsx` › `SkillsTab`（資料：`systems/ProficiencySystem.js` › `list()`） |
+| 採集進度條、上鉤提示 | `ui/Hud.jsx` 的 `work-box`（資料：`systems/GatheringSystem.js` › `snapshot()`） |
+| 持續效果標籤、快捷欄 E | `ui/Hud.jsx` 的 `buff-row`、`hud-skills` |
+
+### 4.8 生活技能、熟練度、消耗品
+
+| 系統 | 邏輯 | 數值／資料 |
+|---|---|---|
+| 熟練度等級與經驗 | `model/Character.js` › `skills`、`addSkillXp()`、`skillLevel()` | `data/lifeskills.js` › `PROF_LEVEL` |
+| 熟練度升級演出 | `systems/ProficiencySystem.js` › `gain()` | — |
+| 戰鬥熟練度累積 | `systems/ProficiencySystem.js` 監聽 `enemyHit`（由 `CombatSystem.playerAttack()` 發出） | `COMBAT_XP` |
+| 所有熟練度加成 | `systems/ProficiencySystem.js` 的「加成」區塊（`damageMult / whirlwind / gatherTimeMult / bonusYieldChance / fishing / foodDurationMult / alchemyBonusChance`） | 說明文字：`PROFICIENCY[].perLevel` |
+| 採集點模型與重生 | `entities/GatherNode.js`、`entities/gatherModels.js` | `GATHER_TYPES[].respawn` |
+| 採集點配置 | `systems/GatheringSystem.js` › `constructor()` 依 `WORLD.gatherNodes` 建立 | `data/config.js` › `WORLD.gatherNodes` |
+| 採集、挖礦（讀條） | `systems/GatheringSystem.js` › `start()`、`updateGather()`、`complete()` | `GATHER_TYPES.herb / ore` |
+| 釣魚（等待上鉤、按 F 收竿） | `systems/GatheringSystem.js` › `updateFishing()`、`fail()`、`complete()` | `GATHER_TYPES.pond` |
+| 釣線與浮標 | `systems/GatheringSystem.js` › `buildFishingLine()`、`updateFishingLine()`；釣竿在 `entities/playerModel.js` | — |
+| 採集中斷 | `entities/Player.js` 的 `work` 狀態（移動／攻擊／翻滾／被打）→ `GatheringSystem.update()` 偵測後取消 | — |
+| 採集動畫 | `entities/PlayerAnimator.js` › `case 'work'`（依 `p.workKind`） | — |
+| 製作設施模型與配置 | `entities/CraftStation.js`、`entities/stationModels.js` | `WORLD.stations`、`data/recipes.js` › `STATIONS` |
+| 鍛造、烹飪、製藥 | `systems/CraftingSystem.js` › `open()`、`craft()` | `data/recipes.js` › `RECIPES` |
+| 鍛造品稀有度與品質 | `data/items.js` › `craftItem()`、`craftRarityWeights()` | `CRAFT_BASES`、`RARITY.legendary` |
+| 裝備分解 | `systems/CraftingSystem.js` › `salvage()`；按鈕在 `ui/Menu.jsx` › `BagTab` | `data/recipes.js` › `SALVAGE` |
+| 使用料理／藥劑 | `systems/ConsumableSystem.js` › `use()` | `data/consumables.js` |
+| 快捷欄（E） | `entities/Player.js`（`KeyE`）→ `ConsumableSystem.useQuick()`；設定在 `setQuick()` | `CONSUMABLE_USE_COOLDOWN` |
+| 持續效果 | `systems/BuffSystem.js` › `add()`、`update()`、`applyMods()` → `model/Character.js` › `recalc()` 的 `mods` | `CONSUMABLES[].buff` |
+
+---
+
+## 5. 主迴圈、事件與狀態機
+
+### 5.1 每一幀的流程
+
+```
+Game.loop()                          requestAnimationFrame
+└─ Game.frame(realDt)
+   ├─ Game.update(realDt)            只在 playing / ending 執行
+   │  ├─ 時間倍率：hitstop → 0、slowmo → 0.25
+   │  ├─ player.update(dt)
+   │  ├─ gathering.update(dt)          採集點重生、讀條／釣魚判定、釣線
+   │  ├─ crafting.update(dt)           設施動畫
+   │  ├─ buffs.update(dt)              持續效果計時、回血
+   │  ├─ consumables.update(dt)        快捷欄冷卻
+   │  ├─ 每個敵人 .update(dt)
+   │  ├─ collision.update()
+   │  ├─ loot.update()
+   │  ├─ effects.update()
+   │  ├─ updateBossRespawn()
+   │  └─ (playing) safeZone.update → interaction.update（F 鍵）→ 選單鍵 → 死亡檢查
+   ├─ camera.update(realDt)
+   ├─ NPC 動作、敵人／NPC 頭上的介面（questSystem.npcMark）
+   ├─ updateFire()
+   ├─ renderer.render()
+   └─ 每 1/15 秒 emitHud() → buildHudSnapshot() → React
+```
+
+- `dt`：遊戲時間，受打擊停頓與慢動作影響。`realDt`：真實時間，用於鏡頭與介面。
+- `game.time`：累計遊戲時間，用來計算完美格檔的時間窗。
+
+### 5.2 事件
+
+由 `core/EventBus.js` 傳遞，`game.events.on(名稱, fn)` 訂閱、`game.events.emit(名稱, 資料)` 發出。
+
+| 事件 | 發出者 | 接收者 | 用途 |
+|---|---|---|---|
+| `enemyKilled` (enemy) | `Slime.takeDamage()`、`Boss.takeDamage()` | `ProgressionSystem`（經驗、掉落）→ `QuestSystem`（任務進度） | 擊殺 |
+| `levelUp` ({level, gained}) | `ProgressionSystem.gainExp()` | （目前無，預留） | 升級 |
+| `bossFirstKill` (boss) | `ProgressionSystem.onEnemyKilled()` | `Game`（進入通關演出） | 首殺 BOSS |
+| `progress` () | 成長、任務、熟練度、採集、製作、消耗品系統 | `SaveSystem`（自動存檔） | 需要存檔 |
+| `enemyHit` ({enemy, source}) | `CombatSystem.playerAttack()` | `ProficiencySystem`（戰鬥熟練度） | 玩家攻擊命中；source = `sword` / `whirlwind` |
+| `skillLevelUp` ({id, level}) | `ProficiencySystem.gain()` | （目前無，預留） | 熟練度升級 |
+| `materialsChanged` () | `GatheringSystem`、`CraftingSystem` | `QuestSystem`（收集任務進度） | 材料數量改變 |
+
+> **順序很重要**：`ProgressionSystem` 必須在 `QuestSystem` 之前建立，材料先入袋，收集任務才算得到。建立順序在 `Game.js` › `constructor()` 的「系統」區塊。
+
+### 5.3 Game 狀態（`game.state`）
+
+| 狀態 | 說明 | 進入方式 |
+|---|---|---|
+| `title` | 標題畫面 | 開啟網頁 |
+| `playing` | 遊戲中 | `enterPlay()`（新遊戲、繼續、`resume()`、`respawn()`） |
+| `paused` | 暫停 | 遊戲中滑鼠鎖定被解除（Esc） |
+| `menu` | 角色／背包／任務面板（遊戲暫停） | `openMenu()` |
+| `dialog` | NPC 對話（遊戲暫停） | `dialogs.open()` |
+| `craft` | 製作介面（遊戲暫停） | `crafting.open()` |
+| `ending` | 死亡或首殺 BOSS 後的緩衝演出 | `beginEnding()` |
+| `dead` | 死亡畫面 | `ending` 結束 |
+| `victory` | 首次擊敗 BOSS 畫面 | `ending` 結束 |
+
+### 5.4 玩家狀態（`Player.state`）
+
+`idle` / `move` / `attack` / `skill` / `dodge` / `block` / `potion` / `work` / `hurt` / `guardbreak` / `dead`
+
+- `work`：採集、挖礦、釣魚中，`Player.workKind` 記錄是哪一種。移動會回到 `idle`，攻擊或翻滾會直接切換狀態，`GatheringSystem` 發現玩家不在 `work` 就取消採集。
+
+- 行為：`entities/Player.js` › `update()` 的 `switch`。
+- 動畫：`entities/PlayerAnimator.js` › `animatePlayer()` 的 `switch`。
+- 連擊銜接：在 `cancelAt` 之後，若已預先按下攻擊就接下一段；也可以用閃避或技能取消。
+
+### 5.5 一般敵人狀態（`Slime.state`）
+
+```
+idle ──玩家進入仇恨範圍且不在安全區──▶ chase ──進入攻擊距離──▶ windup（蓄力、變色）
+  ▲                                     │                         │
+  │                                     │                         ▼
+return ◀──玩家進安全區／太遠／超出範圍──┘                    lunge（撲擊）──▶ recover ──▶ chase
+                                                                   │
+被打：flinch   被完美格檔：stagger   死亡：dead ──重生時間到──▶ idle
+```
+
+### 5.6 BOSS 狀態（`Boss.state`）
+
+```
+dormant ──玩家靠近或攻擊它──▶ idle ──▶ chooseAction()
+                               │        ├─ 距離 > 8：衝撞，或 approach（走近）
+                               │        ├─ 距離 ≤ 4.6：揮擊 60% / 重擊 40%
+                               │        └─ 中距離：重擊 35%，或 approach
+                               │
+                               ├─ attack（swipe / slam / charge）──▶ endAttack() ──▶ idle
+                               ├─ stagger（被完美格檔）
+                               ├─ return（玩家逃進安全區或拉太遠）──回到原位──▶ reset() 回滿血
+                               └─ dead ──重生時間到且玩家不在附近──▶ reset()
+```
+
+招式時間軸：
+
+```
+0 ─── 蓄力 windup ───┬── 命中 ──── 收招 recover ──▶ idle
+                     │
+         命中前 flashLead 秒：眼睛閃紅光並發出提示音（格檔時機）
+```
+
+---
+
+## 6. 各系統詳細規格
+
+### 6.1 戰鬥公式
+
+**玩家造成的傷害**（`CombatSystem.damageEnemy`）
+
+```
+傷害 = 攻擊力 × 招式倍率(motion) × 隨機 0.9~1.1
+     × 1.5（敵人僵直中，PLAYER.staggerBonus）
+     × (1 + 暴擊傷害)（暴擊時，機率 = 暴擊率）
+```
+
+| 招式 | motion | 範圍 | 角度 |
+|---|---|---|---|
+| 連擊第 1 段 | 1.4 | 2.7m | 150° |
+| 連擊第 2 段 | 1.6 | 2.7m | 150° |
+| 連擊第 3 段（下劈） | 3.0 | 3.0m | 100° |
+| 旋風斬（命中 2 次） | 2.2 | 半徑 3.5m | 360° |
+
+**玩家受到的傷害**（`CombatSystem.reduceDamage`）
+
+```
+實際傷害 = 原始傷害 × 60 / (60 + 防禦力)
+```
+
+**格檔判定順序**（`CombatSystem.enemyAttackPlayer`）
+
+1. 玩家在安全區內 → `none`
+2. 翻滾無敵中 → `dodged`
+3. 正在格檔且面向攻擊來源（前方 140° 內）：
+   - 按下格檔後 **0.2 秒內**被打中 → **完美格檔** `parried`：不受傷、敵人僵直、耐力 +15、慢動作
+   - 可普通格檔的招式且耐力足夠 → 普通格檔 `blocked`：承受 15% 傷害、耐力 -20
+   - 其他 → 破防 `guardbreak`：承受 50%（重擊 80%）傷害、耐力歸零、硬直 0.9 秒
+4. 其餘 → 受傷 `hit`
+
+> BOSS 重擊 `guardable: false`：普通格檔必定破防，只能閃避或完美格檔。
+
+### 6.2 能力值
+
+| 能力 | 基礎 | 每升一級 | 屬性點（每點） |
+|---|---|---|---|
+| 生命上限 hp | 120 | +8 | 體力 +12 |
+| 攻擊力 atk | 10 | +1 | 力量 +2 |
+| 防禦力 def | 0 | — | 堅韌 +2 |
+| 暴擊率 crit | 8% | — | 技巧 +1.5% |
+| 暴擊傷害 critDmg | +60%（總計 160%） | — | 技巧 +4% |
+| 攻擊速度 aspd | +0% | — | 敏捷 +3% |
+| 耐力上限 stamina | 100 | — | 敏捷 +4 |
+
+- 升級所需經驗：`round(40 × 等級^1.5)`，上限 20 級，每級 3 點屬性點。
+- 攻擊速度：攻擊狀態中 `stateTime` 額外加快 `dt × aspd`，整段連擊等比例變快。
+
+### 6.3 裝備
+
+- 裝備欄：`weapon` / `armor` / `accessory`
+- 物品格式：`{ uid, key, name, slot, rarity, stats: { atk: 6, crit: 0.03, ... }, fixed, desc? }`
+
+| 稀有度 | 底材倍率 | 額外詞條數 | 掉落權重 |
+|---|---|---|---|
+| 普通 common | 1.0 | 0 | 55 |
+| 精良 uncommon | 1.15 | 1 | 30 |
+| 稀有 rare | 1.3 | 2 | 12 |
+| 史詩 epic | 1.5 | 3 | 3 |
+| 傳說 legendary | 1.75 | 4 | 0（只能鍛造） |
+
+- 底材依怪物等級篩選（底材等級 ≤ 怪物等級 + 1）。
+- 詞條規則（企畫書 9.2）：野外怪物＝隨機詞條（`rollItem`）；任務、BOSS＝固定詞條（`makeUnique`）；玩家鍛造＝隨機詞條（`craftItem`，標記 `crafted: true`）。BOSS 首殺掉落「苔岩之刃」，之後掉落稀有以上的隨機裝備。
+
+### 6.4 敵人一覽
+
+| 種類 | 等級 | HP | 經驗 | 攻擊 | 掉落 |
+|---|---|---|---|---|---|
+| 森林史萊姆 `slime` | 1 | 60 | 12 | 撲擊 10 | 裝備 15%、凝膠 70% |
+| 岩殼史萊姆 `rockslime` | 3 | 160 | 30 | 撲擊 18 | 裝備 35%、凝膠 40%、岩殼碎片 60% |
+| 苔岩守衛 `boss` | 5 | 1500 | 300 | 揮擊 26／重擊 48（半徑 2.6）／衝撞 34 | 首殺固定武器，之後稀有以上隨機 |
+
+### 6.5 任務
+
+| id | 類型 | 委託人 | 目標 | 前置 | 獎勵 |
+|---|---|---|---|---|---|
+| `main1` | 主線 | 嚮導 艾琳 | 討伐史萊姆（兩種皆算）×6 | — | 經驗 80、嚮導的旅行外套 |
+| `main2` | 主線 | 嚮導 艾琳 | 擊敗苔岩守衛 | `main1` | 經驗 300 |
+| `side1` | 支線 | 藥師 托瑪 | 交出史萊姆凝膠 ×5（會扣除） | — | 經驗 50、藥水上限 +1 |
+| `side2` | 支線 | 嚮導 艾琳 | 討伐岩殼史萊姆 ×3 | — | 經驗 90、疾風護符 |
+| `side3` | 支線 | 藥師 托瑪 | 交出藥草 ×4（會扣除） | — | 經驗 40、強效回復藥 ×2 |
+
+- 狀態流程：`locked → available → active → ready → completed`
+- 擊殺任務只計算接受之後的擊殺；收集任務以背包內材料數量計算。
+
+### 6.6 世界座標
+
+- 地圖中心 `(0, -6)`，可活動半徑 54。
+- 玩家出生點 `(0, 21)`；營地中心 `(0, 26)`，安全區半徑 10.5。
+- BOSS 廣場 `(0, -30)`，石柱圍成半徑 16 的圓，南側是入口。
+- 遠方高塔 `(25, -190)`，只是背景。
+- 製作設施（營地內）：鍛造台 `(-3.6, 31.6)`、營火鍋 `(1.7, 28.7)`（營火旁）、調藥桌 `(3.6, 31.7)`。
+- 採集點：藥草叢 6 處散布在營地周圍與草原；礦脈 4 處，其中 `(-13, 31)` 在營地旁很安全，其餘 3 處在岩殼史萊姆附近；池塘 `(-21, 21)` 在營地西側。樹和岩石不會長在採集點附近（`world/world.js` › `nearGatherNode`）。
+- 面向角度 `facing`：0 = 面向 +Z，π = 面向 -Z（北方，朝 BOSS）。
+
+### 6.7 熟練度
+
+- 8 種熟練度，最高 Lv 10。升到下一級所需經驗：`round(20 × 等級^1.5)`（Lv1→2：20、Lv5→6：224、Lv9→10：540）。
+
+| 熟練度 | 提升方式（每次） | 每級效果 |
+|---|---|---|
+| 單手劍 | 普通攻擊命中 +2 | 普通攻擊傷害 +3% |
+| 旋風斬 | 旋風斬命中 +4 | 傷害 +5%、冷卻 -0.3 秒（最短 2.5 秒）；Lv 5 起多斬一刀（第 0.6 秒） |
+| 採集 | 採完一次 +12 | 速度 +6%、多拿一份藥草的機率 +6%；Lv 3 起可採到月光草 |
+| 挖礦 | 挖完一次 +14 | 速度 +6%、多拿一份銅礦的機率 +6%；Lv 2 起有鐵礦、Lv 4 起有魔晶石 |
+| 釣魚 | 釣到 +15、失敗 +3 | 等待時間 -4%、收竿時限 +0.06 秒；Lv 3 起可釣到銀鱗魚 |
+| 鍛造 | 依配方 +22～70 | 解鎖配方；稀有度權重提高、數值品質 +2% |
+| 烹飪 | 依配方 +14～26 | 解鎖配方；料理效果時間 +6% |
+| 製藥 | 依配方 +14～28 | 解鎖配方；多做一份的機率 +6% |
+
+### 6.8 採集
+
+| 採集點 | 熟練度 | 時間 | 收穫 | 重生 |
+|---|---|---|---|---|
+| 藥草叢 | 採集 | 1.6 秒 | 藥草 1～2、野莓 1～2（60%）、月光草 1（30%，Lv 3） | 45 秒 |
+| 礦脈 | 挖礦 | 2.2 秒 | 銅礦石 1～2、鐵礦石 1（55%，Lv 2）、魔晶石 1（22%，Lv 4） | 60 秒 |
+| 池塘 | 釣魚 | 等 2～5 秒上鉤，0.9 秒內收竿 | 銀鱗魚（30%，Lv 3）或河魚 | 不會釣完 |
+
+- 採集中移動、攻擊、翻滾或被打都會中斷，不會得到東西。
+- 釣魚在「！」出現前按 F 會把魚嚇跑。
+
+### 6.9 製作
+
+**鍛造（鍛造台）**：產出隨機詞條裝備，`品質 = 0.95 + 鍛造等級 × 0.02`，稀有度權重如下：
+
+| 稀有度 | 權重 |
+|---|---|
+| 普通 | max(5, 50 − 5×Lv) |
+| 精良 | 32 |
+| 稀有 | 10 + 3×Lv |
+| 史詩 | 2 + 1.5×Lv |
+| 傳說 | Lv 6 起 (Lv − 5) × 1.5 |
+
+| 配方 | 需要 | 材料 | 成品基礎能力 |
+|---|---|---|---|
+| 銅刃單手劍 | Lv 1 | 銅礦石 ×3 | 攻擊 8 |
+| 銅片護甲 | Lv 1 | 銅礦石 ×3、史萊姆凝膠 ×2 | 防禦 7、生命 15 |
+| 精鐵單手劍 | Lv 2 | 鐵礦石 ×3、銅礦石 ×2 | 攻擊 14 |
+| 精鐵胸甲 | Lv 3 | 鐵礦石 ×4、岩殼碎片 ×2 | 防禦 13、生命 30 |
+| 魔晶護符 | Lv 4 | 魔晶石 ×2、鐵礦石 ×2 | 暴擊率 5%、暴擊傷害 20% |
+| 魔晶之刃 | Lv 5 | 魔晶石 ×3、鐵礦石 ×4、岩殼碎片 ×3 | 攻擊 22、暴擊率 3% |
+
+**烹飪（營火鍋）與製藥（調藥桌）**
+
+| 成品 | 設施 | 需要 | 材料 | 效果 |
+|---|---|---|---|---|
+| 烤河魚 | 營火鍋 | Lv 1 | 河魚 ×1 | 回復 40，60 秒內每秒回復 2 |
+| 野莓派 | 營火鍋 | Lv 2 | 野莓 ×3、藥草 ×1 | 90 秒內耐力回復 +40% |
+| 銀鱗魚湯 | 營火鍋 | Lv 3 | 銀鱗魚 ×1、藥草 ×2 | 回復 30，120 秒內攻擊力 +15% |
+| 強效回復藥 | 調藥桌 | Lv 1 | 藥草 ×2、史萊姆凝膠 ×1 | 立即回復 50% 生命 |
+| 鐵壁藥劑 | 調藥桌 | Lv 2 | 藥草 ×2、岩殼碎片 ×1 | 120 秒內防禦 +12 |
+| 月光藥劑 | 調藥桌 | Lv 3 | 月光草 ×1、史萊姆凝膠 ×2 | 120 秒內暴擊率 +10%、暴擊傷害 +20% |
+
+- 料理共用一個效果欄（`buff.id = 'food'`），藥劑共用另一個（`'tonic'`），同類再吃會取代舊的。
+- 持續效果在死亡重生時清除，也不存檔。
+
+**裝備分解**（背包 → 選裝備 → 分解）
+
+| 稀有度 | 回收 |
+|---|---|
+| 普通 | 銅礦石 ×1 |
+| 精良 | 銅礦石 ×2 |
+| 稀有 | 銅礦石 ×2、鐵礦石 ×1 |
+| 史詩 | 鐵礦石 ×2、魔晶石 ×1 |
+| 傳說 | 鐵礦石 ×3、魔晶石 ×2 |
+
+---
+
+## 7. 數值調整速查
+
+| 想調整的東西 | 檔案 | 參數 |
+|---|---|---|
+| 完美格檔判定時間 | `data/config.js` | `PLAYER.block.perfectWindow` |
+| 翻滾距離／無敵時間 | `data/config.js` | `PLAYER.dodge.speed / iframeEnd` |
+| 連擊速度、傷害倍率 | `data/config.js` | `PLAYER.combo[]` |
+| 技能冷卻 | `data/config.js` | `PLAYER.skill.cooldown` |
+| 藥水回復量 | `data/config.js` | `PLAYER.potion.heal` |
+| 防禦力效果 | `data/config.js` | `PLAYER.defenseK`（越小防禦越強） |
+| 敵人血量、傷害、速度、掉寶率 | `data/config.js` | `ENEMY_TYPES.*` |
+| BOSS 血量、招式、蓄力時間 | `data/config.js` | `BOSS.maxHp`、`BOSS.attacks.*` |
+| BOSS 眼睛提示提早多久 | `data/config.js` | `BOSS.flashLead` |
+| BOSS 重擊範圍 | `data/config.js` | `BOSS.attacks.slam.radius / offset` |
+| BOSS 暴怒 | `data/config.js` | `BOSS.phase2` |
+| 安全區大小 | `data/config.js` | `WORLD.safeRadius` |
+| 怪物放棄追擊距離 | `data/config.js` | `WORLD.slimeLeash / bossLeash` |
+| 怪物配置 | `data/config.js` | `WORLD.enemies` |
+| 升級經驗、每級點數 | `data/progression.js` | `LEVEL` |
+| 屬性點效果、初始能力 | `data/progression.js` | `ATTRIBUTES`、`BASE_STATS` |
+| 背包格數 | `data/progression.js` | `BAG_SIZE` |
+| 稀有度機率、詞條範圍 | `data/items.js` | `RARITY.*.weight`、`AFFIXES` |
+| 任務目標與獎勵 | `data/quests.js` | `QUESTS` |
+| 滑鼠靈敏度 | `game/systems/CameraController.js` | `sensitivityX / sensitivityY` |
+| 鏡頭距離 | `game/systems/CameraController.js` | `dist` |
+| 揮劍軌跡、待機與格檔姿勢 | `game/entities/PlayerAnimator.js` | `SWINGS`、`POSE` |
+| 輸入緩衝時間 | `game/core/Input.js` | `BUFFER_MS` |
+| 熟練度升級速度 | `data/lifeskills.js` | `PROF_LEVEL.xpToNext`、`COMBAT_XP`、`GATHER_TYPES[].xp`、`RECIPES[].xp` |
+| 熟練度效果 | `game/systems/ProficiencySystem.js` | 「加成」區塊的各函式 |
+| 採集時間、收穫、重生 | `data/lifeskills.js` | `GATHER_TYPES` |
+| 釣魚等待與收竿時限 | `data/lifeskills.js` | `GATHER_TYPES.pond.wait / window` |
+| 採集點與設施位置 | `data/config.js` | `WORLD.gatherNodes`、`WORLD.stations` |
+| 配方材料與解鎖等級 | `data/recipes.js` | `RECIPES` |
+| 鍛造稀有度機率 | `data/items.js` | `craftRarityWeights()` |
+| 鍛造裝備基礎能力 | `data/items.js` | `CRAFT_BASES` |
+| 分解回收量 | `data/recipes.js` | `SALVAGE` |
+| 料理、藥劑效果 | `data/consumables.js` | `CONSUMABLES` |
+
+---
+
+## 8. 常見修改教學
+
+### 8.1 新增一種敵人
+
+1. `data/config.js` › `ENEMY_TYPES`：複製 `slime`，改 `id`、`name`、數值、`color`、`scale`。
+2. `WORLD.enemies` 加入 `['新id', [x, 0, z]]`。
+3. 外觀不同時：在 `entities/Slime.js` › `constructor()` 仿照 `cfg.shell` 加旗標與模型。
+4. 任務要計算它：調整 `model/QuestLog.js` › `matches()`，或在任務中直接用新 id 當 `target`。
+
+> 行為完全不同的敵人（例如遠程），請在 `entities/` 新增類別，並實作以下介面：
+> `pos`、`radius`、`hitHeight`、`cfg`、`typeId`、`isBoss`、`alive`、`isStaggered()`、`update(dt, game)`、`updateUI(game)`、`takeDamage(dmg, dir, knockback, game)`（死亡時 `game.events.emit('enemyKilled', this)`）、`stagger()`、`reset()`、`dispose(scene)`。
+> 接著在 `Game.js` 的 constructor 把它加進 `this.enemies`。
+
+### 8.2 新增 BOSS 招式
+
+1. `data/config.js` › `BOSS.attacks` 加入數值。
+2. `entities/Boss.js` › `updateAttack()` 加一個 `else if (a.type === '新招')` 分支，處理蓄力、命中、收招。
+3. 命中時呼叫 `game.combat.enemyAttackPlayer(this, { damage, guardable, knock })`。
+4. 在 `chooseAction()` 加出招條件。
+
+### 8.3 新增裝備
+
+- 隨機底材：`data/items.js` › `BASES`。
+- 固定詞條：`data/items.js` › `UNIQUE_ITEMS`，用 `makeUnique('id')` 產生，或寫進任務 `reward.item`。
+- 新能力類型：在 `items.js` › `STATS`、`STAT_ORDER`，以及 `progression.js` › `BASE_STATS` 都要加上，再到使用的系統讀取 `game.char.stats.新能力`。
+
+### 8.4 新增任務
+
+1. `data/quests.js` › `QUESTS` 加一筆，`giver` 填 NPC id。
+2. 在該 NPC 的 `NPCS[].quests` 加入任務 id。
+3. 目標：`{ kind: 'kill', target, count }` 或 `{ kind: 'collect', target: 材料id, count }`（加 `consume: true` 會扣材料）。
+4. 新的獎勵類型：改 `systems/QuestSystem.js` › `turnIn()` 與 `describeReward()`。
+
+### 8.5 新增 NPC 或 NPC 功能
+
+1. `data/quests.js` › `NPCS` 加一筆（`pos`、`look`、`greeting`、`quests`）。
+2. 特殊功能（例如商店）：在 `systems/DialogSystem.js` › `build()` 依 `npc.data.service` 加選項，在 `action()` 加處理。功能本身複雜的話，另外寫一個 system（例如 `ShopSystem.js`），對話只負責呼叫它。
+
+### 8.6 新增一個系統（建議做法）
+
+1. 在 `game/systems/` 建立 `XxxSystem.js`，constructor 收 `game`，需要的話在裡面 `game.events.on(...)` 訂閱事件。
+2. 每幀要更新的話，提供 `update()`，再到 `Game.js` › `update()` 呼叫。
+3. 在 `Game.js` › `constructor()` 的「系統」區塊建立：`this.xxx = new XxxSystem(this)`。
+4. 介面需要資料：在 `systems/HudSnapshot.js` 加欄位；介面要操作：讓 UI 呼叫 `game.xxx.方法()`。
+5. 需要存檔：把資料放在 `model/` 的類別中，並在 `systems/SaveSystem.js` 的 `save()` / `load()` 加上。
+
+### 8.7 新增按鍵操作
+
+1. `entities/Player.js` › `update()`：`input.consume('KeyX')`（單次按下、有緩衝）或 `input.down('KeyX')`（按住）。
+2. 說明加到 `ui/Hud.jsx` › `CONTROLS`。
+3. 目前已使用：WASD、Shift、Space、Q、R、E、F、Tab、C、I、Esc、滑鼠左右鍵。
+
+### 8.8 新增採集點或採集種類
+
+- 只是多放一個點：`data/config.js` › `WORLD.gatherNodes` 加 `['herb', [x, 0, z]]`。
+- 新的採集種類（例如「伐木」）：
+  1. `data/lifeskills.js` › `GATHER_TYPES` 加一筆（`skill` 可以沿用現有熟練度，或新增一種，見 8.9）。
+  2. `entities/gatherModels.js` › `buildGatherModel()` 加模型。
+  3. 新材料加到 `data/items.js` › `MATERIALS`。
+  4. 想要不同動畫：`entities/PlayerAnimator.js` › `case 'work'` 依 `p.workKind` 加分支。
+
+### 8.9 新增熟練度
+
+1. `data/lifeskills.js` › `PROFICIENCY`、`PROFICIENCY_ORDER` 加一筆（`group` 決定在熟練度分頁的哪一區）。
+2. 舊存檔會自動補上新熟練度（`Character.load()` 以預設值為底）。
+3. 效果寫在 `systems/ProficiencySystem.js` 的「加成」區塊，讓使用它的系統呼叫。
+
+### 8.10 新增配方、製作設施或消耗品
+
+- 配方：`data/recipes.js` › `RECIPES` 加一筆；鍛造成品要先在 `data/items.js` › `CRAFT_BASES` 加底材，料理／藥劑要先在 `data/consumables.js` 加消耗品。
+- 新設施：`data/recipes.js` › `STATIONS` 加一筆、`entities/stationModels.js` 加模型、`WORLD.stations` 放位置。
+- 新的消耗品效果類型（例如「移動速度」）：在 `CONSUMABLES[].buff` 加欄位，並在讀取的地方使用（例如 `Player.js` 讀 `game.buffs`）；能力值類的直接放在 `buff.stats` 就會生效。
+
+---
+
+## 9. 存檔格式
+
+- 位置：`localStorage`，key `project-tower-save-v1`（`systems/SaveSystem.js`）。
+- 自動存檔：收到 `progress` 事件時，也就是擊殺、撿物品、接受或回報任務、配點、換裝、丟棄、開新遊戲時。
+
+```json
+{
+  "version": 1,
+  "char": {
+    "level": 3, "exp": 40, "points": 2,
+    "attrs": { "vit": 1, "str": 2, "tgh": 0, "dex": 0, "agi": 0 },
+    "equipment": { "weapon": {物品}, "armor": {物品}, "accessory": null },
+    "inventory": [ {物品}, ... ],
+    "materials": { "gel": 3, "shard": 1, "herb": 2, "copper": 5 },
+    "potionsMax": 4,
+    "consumables": { "grilled_fish": 2, "hi_potion": 1 },
+    "quickItem": "grilled_fish",
+    "skills": { "sword": { "lv": 3, "xp": 12 }, "mining": { "lv": 2, "xp": 30 }, "...": {} },
+    "flags": { "bossDefeated": true }
+  },
+  "quests": { "states": { "main1": { "status": "completed", "progress": 6 } } },
+  "stats": { "playTime": 512.3, "kills": 20, "parries": 7 },
+  "savedAt": 1796650000000
+}
+```
+
+- **不存檔**：玩家位置（每次從營地開始）、當下血量與藥水數、持續效果、採集點狀態（重新載入時全部長回來）、地上掉落物、怪物狀態。
+- v0.2 的舊存檔可以直接讀取，缺少的消耗品、熟練度欄位會用預設值補上。
+- 修改結構時，請把 key 改為 `-v2`，或在 `Character.load()` / `QuestLog.load()` 做舊資料相容。
+
+---
+
+## 10. 測試與除錯
+
+開發模式下遊戲實例掛在 `window.__game`，可以在瀏覽器開發者工具的 Console 操作：
+
+```js
+const g = window.__game;
+g.progression.gainExp(500);                    // 直接升級
+g.char.points += 10;                           // 加屬性點
+g.char.addMaterial('gel', 5);                  // 給材料
+g.player.pos.set(0, 0, -22);                   // 傳送到 BOSS 前
+g.boss.hp = 50;                                // BOSS 剩一點血
+g.player.hp = g.char.stats.hp;                 // 回滿血
+g.questSystem.accept('main2');                 // 直接接任務
+g.saves.clear();                               // 清除存檔
+g.char.addMaterial('iron', 10);                // 給鍛造材料
+g.char.skills.forging.lv = 8;                  // 直接設定熟練度等級
+g.char.addConsumable('fish_soup', 3);          // 給料理
+g.consumables.use('moon_elixir');              // 使用消耗品
+g.player.pos.set(-21, 0, 25.8);                // 傳送到池塘邊
+g.crafting.open(g.crafting.stations[0]);       // 直接打開鍛造台
+```
+
+產生物品：
+
+```js
+const { rollItem, makeUnique, craftItem } = await import('/src/data/items.js');
+g.progression.pickUpItem(rollItem(5, 'epic'));
+g.progression.pickUpItem(makeUnique('moss_blade'));
+g.progression.pickUpItem(craftItem('crystal_edge', 10));
+```
+
+逐幀推進（分頁在背景、畫面不更新時很有用）：
+
+```js
+for (let i = 0; i < 60; i++) g.frame(1 / 60);   // 推進 1 秒
+g.input.pressed.set('KeyF', performance.now()); // 模擬按下 F（測試採集、釣魚）
+```
+
+---
+
+## 11. 已知限制與待辦
+
+**目前的限制**
+
+- 滑鼠視角需要 Pointer Lock；不支援的環境無法轉視角。
+- 地上掉落物不存檔（`LootManager.serialize()` 已寫好，尚未接上 `SaveSystem`）。
+- 金錢與商店尚未實作（企畫書「經濟系統」待討論），所以材料與料理只能自己用，不能買賣。
+- 採集點不存檔，重新載入時全部長回來。
+- 消耗品只能從背包或快捷欄 E 使用，快捷欄只有一格。
+- 主動技能只有旋風斬；熟練度系統已可直接套用到之後新增的技能。
+- 模型都是基本幾何體，之後可換成 VRoid / Mixamo 的 GLB 模型（替換 `entities/playerModel.js`、`entities/bossModel.js`）。
+- `entities/Slime.js` 同時負責模型與 AI；之後加入更多敵人時，可以仿照 BOSS 把模型拆到 `slimeModel.js`。
+- 正式版 JS 約 800KB，主要是 Three.js 本身。
+
+**依企畫書的下一步（第四階段）**
+
+| 項目 | 狀態 | 預計會動到的地方 |
+|---|---|---|
+| 生活技能（採集、挖礦、釣魚、鍛造、烹飪、製藥） | ✔ v0.3 完成 | — |
+| 裝備製作（傳說只能由玩家製作） | ✔ v0.3 完成 | — |
+| 技能熟練度 | ✔ v0.3 完成（單手劍、旋風斬＋6 種生活技能） | — |
+| 更多主動技能 | 未做 | 新增 `data/skills.js`，`Player.js` 的 `skill` 分支改為讀取技能列表；熟練度沿用 `ProficiencySystem` |
+| NPC 日常作息 | 未做 | 新增 `systems/TimeSystem.js`（日夜時間），`entities/Npc.js` 加入移動路線 |
+| 城鎮、商店、金幣 | 未做 | 新增 `systems/ShopSystem.js`、`data/shops.js`，`Character` 加 `gold`；對話選項接到商店 |
+| 基礎迷宮 | 未做 | 新增 `world/dungeon.js` 與場景切換（`Game.js` 流程狀態） |
+| 更多任務與探索內容 | 未做 | `data/quests.js`、`WORLD` 配置 |

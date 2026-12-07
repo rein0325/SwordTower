@@ -1,0 +1,7 @@
+node_modules
+dist
+.vite
+
+# AI 工作用，不上傳
+CLAUDE.md
+.claude/

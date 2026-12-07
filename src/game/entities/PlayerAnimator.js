@@ -1,0 +1,172 @@
+import * as THREE from 'three';
+import { PLAYER } from '../../data/config.js';
+import { lerp, ease, wrapAngle } from '../utils/math.js';
+
+// 玩家的程序化動畫：依 Player.state 計算手臂、劍、身體、腿的姿勢，並更新刀光。
+// 想調整揮劍軌跡或姿勢，改下面的 POSE / SWINGS。
+
+const _a = new THREE.Vector3();
+const _b = new THREE.Vector3();
+
+// 右手姿勢：手臂 x/y/z、劍 sx/sz
+const POSE = {
+  idle: { x: -0.25, y: -0.2, z: 0.15, sx: -1.15, sz: 0 },
+  run: { x: 0.35, y: -0.1, z: 0.2, sx: -1.35, sz: 0 },
+  block: { x: -1.15, y: 0.55, z: 0, sx: -1.5, sz: 0.55 },
+  potion: { x: -0.1, y: -0.2, z: 0.2, sx: -1.2, sz: 0 },
+};
+const SWINGS = {
+  rightToLeft: { from: { x: -1.5, y: -1.7 }, to: { x: -1.3, y: 1.45 } },
+  leftToRight: { from: { x: -1.25, y: 1.45 }, to: { x: -1.55, y: -1.7 } },
+  overhead: { from: { x: -3.05, y: -0.15 }, to: { x: -0.8, y: 0.1 } },
+};
+
+/** 每幀呼叫一次，把 player 的狀態轉成模型姿勢 */
+export function animatePlayer(p, dt) {
+  const m = p.model;
+  const arm = m.rightArm;
+  const sword = m.swordPivot;
+  const t = p.stateTime;
+  let target = POSE.idle;
+  let rate = 14;
+  let bodyRX = 0;
+  let bodyRY = 0;
+  let bodyY = m.bodyPivot;
+  let legSwing = 0;
+  let leftArmX = 0.1;
+
+  const moving = p.state === 'move';
+  if (moving) {
+    p.walkPhase += dt * (p.speedNow > 6 ? 13 : 10);
+    legSwing = Math.sin(p.walkPhase) * (p.speedNow > 6 ? 0.8 : 0.55);
+    bodyY += Math.abs(Math.sin(p.walkPhase)) * 0.05;
+    bodyRX = p.speedNow > 6 ? 0.18 : 0.06;
+    leftArmX = -legSwing * 0.8;
+    if (p.speedNow > 6) target = POSE.run;
+  }
+
+  let trailOn = false;
+  m.rod.visible = p.state === 'work' && p.workKind === 'fishing';
+  m.swordPivot.visible = !m.rod.visible;
+  switch (p.state) {
+    case 'work': {
+      if (p.workKind === 'mining') {
+        // 用劍柄敲礦：高舉→敲下 循環
+        const k = (t % 0.5) / 0.5;
+        const down = k < 0.35 ? ease(k / 0.35) : 1 - ease((k - 0.35) / 0.65) * 0.9;
+        target = { x: lerp(-2.9, -0.9, down), y: -0.1, z: 0, sx: -1.4, sz: 0 };
+        rate = 40;
+        bodyRX = down * 0.25;
+        legSwing = 0.3;
+      } else if (p.workKind === 'fishing') {
+        // 雙手持竿，上鉤時抖動
+        const bite = p.workBite;
+        target = { x: -1.0 + (bite ? Math.sin(t * 40) * 0.12 : Math.sin(t * 1.5) * 0.04), y: 0.25, z: 0, sx: 0, sz: 0 };
+        leftArmX = -1.0;
+        legSwing = 0.15;
+      } else {
+        // 採集：蹲下伸手
+        target = { x: -0.9 + Math.sin(t * 6) * 0.15, y: 0.1, z: 0, sx: -1.2, sz: 0 };
+        leftArmX = -0.8 - Math.sin(t * 6 + 1) * 0.15;
+        bodyRX = 0.45;
+        bodyY -= 0.32;
+        legSwing = 0.6;
+      }
+      break;
+    }
+    case 'attack': {
+      const def = PLAYER.combo[p.comboIndex];
+      const sw = SWINGS[def.swing];
+      const s0 = def.hitStart - 0.07;
+      const s1 = def.hitEnd + 0.03;
+      let k; // 揮劍進度 0~1
+      if (t < s0) {
+        k = 0;
+        rate = 30;
+      } else {
+        k = ease((t - s0) / (s1 - s0));
+        rate = 60;
+      }
+      target = {
+        x: lerp(sw.from.x, sw.to.x, k),
+        y: lerp(sw.from.y, sw.to.y, k),
+        z: 0,
+        sx: 0,
+        sz: 0,
+      };
+      bodyRY = target.y * -0.22;
+      bodyRX = def.swing === 'overhead' ? k * 0.3 : 0.08;
+      legSwing = 0.35;
+      trailOn = t >= s0 - 0.02 && t <= s1 + 0.05;
+      break;
+    }
+    case 'skill': {
+      const k = ease(t / PLAYER.skill.duration);
+      target = { x: -1.55, y: -1.55, z: 0, sx: 0, sz: 0 };
+      rate = 40;
+      bodyRY = -k * Math.PI * 4;
+      bodyY -= 0.12;
+      legSwing = 0.4;
+      trailOn = t > 0.05 && t < PLAYER.skill.duration - 0.08;
+      break;
+    }
+    case 'dodge': {
+      const k = Math.min(1, t / PLAYER.dodge.duration);
+      bodyRX = ease(k) * Math.PI * 2;
+      bodyY = m.bodyPivot - Math.sin(k * Math.PI) * 0.35;
+      legSwing = 0;
+      break;
+    }
+    case 'block':
+      target = POSE.block;
+      rate = 30;
+      bodyRX = -0.05;
+      legSwing = 0.25;
+      break;
+    case 'potion':
+      target = POSE.potion;
+      leftArmX = -2.4;
+      break;
+    case 'hurt':
+      bodyRX = -0.35;
+      break;
+    case 'guardbreak':
+      bodyRX = -0.45 + Math.sin(t * 18) * 0.05;
+      target = { x: 0.6, y: -0.6, z: 0.4, sx: -1.2, sz: 0 };
+      break;
+    case 'dead':
+      bodyRX = -Math.PI / 2 * Math.min(1, t * 2.5);
+      bodyY = m.bodyPivot - Math.min(1, t * 2.5) * 0.7;
+      break;
+  }
+
+  arm.rotation.x = lerp(arm.rotation.x, target.x, rate * dt);
+  arm.rotation.y = lerp(arm.rotation.y, target.y, rate * dt);
+  arm.rotation.z = lerp(arm.rotation.z, target.z, rate * dt);
+  sword.rotation.x = lerp(sword.rotation.x, target.sx, rate * dt);
+  sword.rotation.z = lerp(sword.rotation.z, target.sz, rate * dt);
+
+  const fastBody = p.state === 'dodge' || p.state === 'skill';
+  if (!fastBody) {
+    // 翻滾或旋風斬結束時身體可能轉了整圈，換算回 -π~π，避免反向轉回去
+    m.body.rotation.x = wrapAngle(m.body.rotation.x);
+    m.body.rotation.y = wrapAngle(m.body.rotation.y);
+  }
+  m.body.rotation.x = fastBody ? bodyRX : lerp(m.body.rotation.x, bodyRX, 15 * dt);
+  m.body.rotation.y = fastBody ? bodyRY : lerp(m.body.rotation.y, bodyRY, 20 * dt);
+  m.body.position.y = lerp(m.body.position.y, bodyY, 20 * dt);
+  m.legs[0].rotation.x = lerp(m.legs[0].rotation.x, moving ? legSwing : -legSwing * 0.5, 20 * dt);
+  m.legs[1].rotation.x = lerp(m.legs[1].rotation.x, moving ? -legSwing : legSwing * 0.5, 20 * dt);
+  m.leftArm.rotation.x = lerp(m.leftArm.rotation.x, leftArmX, 12 * dt);
+  m.leftArm.rotation.z = 0.15;
+
+  m.root.position.copy(p.pos);
+  m.root.rotation.y = p.facing;
+
+  if (trailOn) {
+    m.root.updateMatrixWorld(true);
+    m.baseMarker.getWorldPosition(_a);
+    m.tipMarker.getWorldPosition(_b);
+    p.trail.push(_a, _b);
+  } else p.trail.decay();
+}

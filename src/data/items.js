@@ -1,0 +1,148 @@
+// 裝備與材料資料
+// 規則（企畫書 9.2）：任務、寶箱、BOSS 給固定詞條；野外怪物與玩家製作為隨機詞條。
+// 傳說（legendary）掉落權重為 0：只能由玩家鍛造取得。
+
+export const RARITY = {
+  common: { name: '普通', color: '#d8dde6', mult: 1, affixes: 0, weight: 55 },
+  uncommon: { name: '精良', color: '#6fe07a', mult: 1.15, affixes: 1, weight: 30 },
+  rare: { name: '稀有', color: '#5fb0ff', mult: 1.3, affixes: 2, weight: 12 },
+  epic: { name: '史詩', color: '#c77dff', mult: 1.5, affixes: 3, weight: 3 },
+  legendary: { name: '傳說', color: '#ffb547', mult: 1.75, affixes: 4, weight: 0 },
+};
+export const RARITY_ORDER = ['common', 'uncommon', 'rare', 'epic', 'legendary'];
+
+export const SLOT_NAMES = { weapon: '武器', armor: '防具', accessory: '飾品' };
+
+export const STATS = {
+  hp: { name: '生命上限' },
+  atk: { name: '攻擊力' },
+  def: { name: '防禦力' },
+  crit: { name: '暴擊率', pct: true },
+  critDmg: { name: '暴擊傷害', pct: true },
+  aspd: { name: '攻擊速度', pct: true },
+  stamina: { name: '耐力上限' },
+};
+export const STAT_ORDER = ['hp', 'atk', 'def', 'crit', 'critDmg', 'aspd', 'stamina'];
+
+export function formatStat(stat, v) {
+  if (STATS[stat]?.pct) return `${+(v * 100).toFixed(1)}%`;
+  return `${Math.round(v)}`;
+}
+
+// 隨機裝備的底材
+export const BASES = [
+  { id: 'iron_sword', slot: 'weapon', name: '鐵製單手劍', level: 1, stats: { atk: 6 } },
+  { id: 'knight_sword', slot: 'weapon', name: '騎士長劍', level: 3, stats: { atk: 11 } },
+  { id: 'leather_coat', slot: 'armor', name: '皮革外套', level: 1, stats: { def: 5, hp: 10 } },
+  { id: 'chain_coat', slot: 'armor', name: '鎖子甲外衣', level: 3, stats: { def: 10, hp: 22 } },
+  { id: 'copper_ring', slot: 'accessory', name: '銅戒指', level: 1, stats: { crit: 0.03 } },
+  { id: 'hunter_charm', slot: 'accessory', name: '獵人護符', level: 2, stats: { critDmg: 0.15 } },
+  { id: 'green_pendant', slot: 'accessory', name: '翠綠墜飾', level: 3, stats: { hp: 25, stamina: 10 } },
+];
+
+// 鍛造專用底材（不會從怪物身上掉落），配方在 data/recipes.js
+export const CRAFT_BASES = {
+  copper_sword: { slot: 'weapon', name: '銅刃單手劍', stats: { atk: 8 } },
+  copper_mail: { slot: 'armor', name: '銅片護甲', stats: { def: 7, hp: 15 } },
+  iron_blade: { slot: 'weapon', name: '精鐵單手劍', stats: { atk: 14 } },
+  iron_plate: { slot: 'armor', name: '精鐵胸甲', stats: { def: 13, hp: 30 } },
+  crystal_charm: { slot: 'accessory', name: '魔晶護符', stats: { crit: 0.05, critDmg: 0.2 } },
+  crystal_edge: { slot: 'weapon', name: '魔晶之刃', stats: { atk: 22, crit: 0.03 } },
+};
+
+// 隨機詞條池
+export const AFFIXES = [
+  { stat: 'atk', min: 2, max: 6 },
+  { stat: 'def', min: 2, max: 6 },
+  { stat: 'hp', min: 8, max: 25 },
+  { stat: 'crit', min: 0.02, max: 0.06 },
+  { stat: 'critDmg', min: 0.1, max: 0.3 },
+  { stat: 'aspd', min: 0.03, max: 0.08 },
+  { stat: 'stamina', min: 8, max: 20 },
+];
+
+// 固定詞條的特殊裝備（任務、BOSS）
+export const UNIQUE_ITEMS = {
+  starter_sword: { name: '練習用單手劍', slot: 'weapon', rarity: 'common', stats: { atk: 3 }, desc: '營地借給新手冒險者的劍。' },
+  guide_coat: { name: '嚮導的旅行外套', slot: 'armor', rarity: 'rare', stats: { def: 9, hp: 30, stamina: 10 }, desc: '嚮導艾琳年輕時穿過的外套，口袋裡還有一張舊地圖。' },
+  wind_charm: { name: '疾風護符', slot: 'accessory', rarity: 'rare', stats: { aspd: 0.1, crit: 0.04 }, desc: '掛在身上時，揮劍好像變輕了。' },
+  moss_blade: { name: '苔岩之刃', slot: 'weapon', rarity: 'epic', stats: { atk: 24, crit: 0.06, critDmg: 0.3 }, desc: '以守衛核心碎片製成的劍，劍身帶著淡淡的綠光。' },
+};
+
+export const MATERIALS = {
+  // 怪物掉落
+  gel: { name: '史萊姆凝膠', color: '#7ff0a6', desc: '有彈性的凝膠，製藥與鍛造都用得到。' },
+  shard: { name: '岩殼碎片', color: '#d8c39a', desc: '堅硬的殼片，可以用來鍛造胸甲。' },
+  // 採集
+  herb: { name: '藥草', color: '#8fdc6a', desc: '常見的藥草，製藥和料理的基本材料。' },
+  berry: { name: '野莓', color: '#ff7fa8', desc: '酸甜的野莓，可以做成派。' },
+  moonleaf: { name: '月光草', color: '#c9b8ff', desc: '葉脈會發光的稀有藥草（採集 Lv 3 起可取得）。' },
+  // 挖礦
+  copper: { name: '銅礦石', color: '#e0975e', desc: '鍛造入門用的礦石。' },
+  iron: { name: '鐵礦石', color: '#b9c3cf', desc: '堅固的礦石（挖礦 Lv 2 起可取得）。' },
+  crystal: { name: '魔晶石', color: '#7fd8ff', desc: '蘊含魔力的結晶（挖礦 Lv 4 起可取得）。' },
+  // 釣魚
+  fish: { name: '河魚', color: '#9fc7e8', desc: '池塘裡的普通魚，烤來吃就很好吃。' },
+  silverfish: { name: '銀鱗魚', color: '#e6f3ff', desc: '鱗片閃著銀光的魚（釣魚 Lv 3 起可釣到）。' },
+};
+
+const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+
+export function makeUnique(id) {
+  const u = UNIQUE_ITEMS[id];
+  return { uid: uid(), key: id, name: u.name, slot: u.slot, rarity: u.rarity, stats: { ...u.stats }, desc: u.desc, fixed: true };
+}
+
+/** weights：{ 稀有度: 權重 }，沒給就用 RARITY 的掉落權重 */
+function pickRarity(minRarity, weights) {
+  const w = (r) => (weights ? weights[r] || 0 : RARITY[r].weight);
+  const pool = RARITY_ORDER.slice(RARITY_ORDER.indexOf(minRarity || 'common')).filter((r) => w(r) > 0);
+  const total = pool.reduce((s, r) => s + w(r), 0);
+  let roll = Math.random() * total;
+  for (const r of pool) {
+    roll -= w(r);
+    if (roll <= 0) return r;
+  }
+  return pool[pool.length - 1];
+}
+
+const roundStat = (stat, v) => (STATS[stat].pct ? Math.round(v * 1000) / 1000 : Math.round(v));
+
+/** 底材 × 稀有度 × 品質，再加上隨機詞條 */
+function buildRandomItem(key, base, rarity, quality = 1) {
+  const r = RARITY[rarity];
+  const stats = {};
+  for (const [k, v] of Object.entries(base.stats)) stats[k] = roundStat(k, v * r.mult * quality * (0.9 + Math.random() * 0.2));
+  const pool = AFFIXES.filter((a) => !(a.stat in base.stats));
+  for (let i = 0; i < r.affixes && pool.length; i++) {
+    const a = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
+    stats[a.stat] = roundStat(a.stat, (a.min + Math.random() * (a.max - a.min)) * quality);
+  }
+  return { uid: uid(), key, name: base.name, slot: base.slot, rarity, stats, fixed: false };
+}
+
+/** 依怪物等級產生一件隨機詞條裝備 */
+export function rollItem(level, minRarity) {
+  const bases = BASES.filter((b) => b.level <= level + 1);
+  const base = bases[Math.floor(Math.random() * bases.length)];
+  return buildRandomItem(base.id, base, pickRarity(minRarity));
+}
+
+/** 鍛造熟練度對應的稀有度權重：等級越高，好東西越多；Lv 6 起有機會出傳說 */
+export function craftRarityWeights(lv) {
+  return {
+    common: Math.max(5, 50 - lv * 5),
+    uncommon: 32,
+    rare: 10 + lv * 3,
+    epic: 2 + lv * 1.5,
+    legendary: lv >= 6 ? (lv - 5) * 1.5 : 0,
+  };
+}
+
+/** 鍛造一件裝備：稀有度與數值品質都受鍛造熟練度影響 */
+export function craftItem(baseId, forgingLevel) {
+  const base = CRAFT_BASES[baseId];
+  const rarity = pickRarity('common', craftRarityWeights(forgingLevel));
+  const quality = 0.95 + forgingLevel * 0.02;
+  return { ...buildRandomItem(baseId, base, rarity, quality), crafted: true };
+}

@@ -1,0 +1,68 @@
+import { PLAYER } from '../../data/config.js';
+import { MATERIALS } from '../../data/items.js';
+import { CONSUMABLES } from '../../data/consumables.js';
+import { ATTRIBUTES } from '../../data/progression.js';
+
+/**
+ * 產生給 React 介面的快照（純資料，不含 Three.js 物件）。
+ * 介面要顯示新資訊時，在這裡加欄位，再到 ui/ 讀取 hud.欄位。
+ */
+export function buildHudSnapshot(g) {
+  const p = g.player;
+  const b = g.boss;
+  const c = g.char;
+  const s = c.stats;
+
+  const snap = {
+    state: g.state,
+    hasSave: g.saves.hasSave,
+    // 玩家
+    hp: p.hp,
+    maxHp: s.hp,
+    stamina: p.stamina,
+    maxStamina: s.stamina,
+    level: c.level,
+    exp: c.exp,
+    expNext: c.expToNext,
+    points: c.points,
+    skillCd: p.skillCd,
+    skillCdMax: g.proficiency.whirlwind().cooldown,
+    skillReady: p.skillCd <= 0 && p.stamina >= PLAYER.skill.staminaCost,
+    potions: p.potions,
+    potionsMax: c.potionsMax,
+    quickItem: c.quickItem ? { id: c.quickItem, name: CONSUMABLES[c.quickItem].name, color: CONSUMABLES[c.quickItem].color, n: c.consumables[c.quickItem] || 0 } : null,
+    buffs: g.buffs.list(),
+    work: g.gathering.snapshot(),
+    // BOSS 血條（交戰中才顯示）
+    boss:
+      b.engaged && (b.alive || g.state !== 'playing')
+        ? { name: b.name, level: b.level, hp: b.hp, maxHp: b.cfg.maxHp, phase2: b.phase2, staggered: b.isStaggered() }
+        : null,
+    // 任務與互動
+    tracked: g.questSystem.tracked(),
+    interact: g.interaction.target && g.state === 'playing' ? g.interaction.target.text : null,
+    // 統計
+    kills: g.stats.kills,
+    parries: g.stats.parries,
+    playTime: g.stats.playTime,
+  };
+
+  if (g.state === 'menu') {
+    snap.menu = {
+      tab: g.menuTab,
+      stats: { ...s },
+      attrs: ATTRIBUTES.map((a) => ({ ...a, value: c.attrs[a.id] })),
+      equipment: { ...c.equipment },
+      inventory: [...c.inventory],
+      materials: Object.entries(c.materials)
+        .filter(([, n]) => n > 0)
+        .map(([id, n]) => ({ id, n, ...MATERIALS[id] })),
+      quests: g.questSystem.all(),
+      consumables: g.consumables.list(),
+      skills: g.proficiency.list(),
+    };
+  }
+  if (g.state === 'dialog') snap.dialog = g.dialogs.current;
+  if (g.state === 'craft') snap.craft = g.crafting.snapshot();
+  return snap;
+}

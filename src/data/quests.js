@@ -1,0 +1,79 @@
+// 任務與 NPC 資料
+// objective.kind: kill（target 可為 slime_any / slime / rockslime / boss）或 collect（target 為材料 id）
+// reward：exp / item（UNIQUE_ITEMS id）/ potionsMax / consumables（{ 消耗品 id: 數量 }）
+
+export const QUESTS = {
+  main1: {
+    id: 'main1',
+    type: 'main',
+    name: '暴躁的史萊姆',
+    giver: 'guide',
+    desc: '最近營地附近的史萊姆變得很暴躁，連商隊都不敢經過。幫我清理一下吧。',
+    objective: { kind: 'kill', target: 'slime_any', count: 6, label: '討伐史萊姆' },
+    reward: { exp: 80, item: 'guide_coat' },
+    completeText: '做得好！這件外套是我以前穿的，送給你吧。接下來……就是北方的守衛了。',
+  },
+  main2: {
+    id: 'main2',
+    type: 'main',
+    name: '石柱廣場的守衛',
+    giver: 'guide',
+    requires: 'main1',
+    desc: '北方石柱廣場的苔岩守衛擋住了通往第二層的階梯。它的眼睛閃紅光時，就是格檔的時機。雙手高舉的重擊擋不住，記得閃開。',
+    objective: { kind: 'kill', target: 'boss', count: 1, label: '擊敗苔岩守衛' },
+    reward: { exp: 300 },
+    completeText: '你真的辦到了！通往第二層的階梯已經出現了……不過那是下一段冒險的事了。',
+  },
+  side1: {
+    id: 'side1',
+    type: 'side',
+    name: '凝膠收集',
+    giver: 'alchemist',
+    desc: '史萊姆凝膠是做回復藥水的好材料，可以幫我收集 5 個嗎？',
+    objective: { kind: 'collect', target: 'gel', count: 5, label: '史萊姆凝膠' },
+    consume: true,
+    reward: { exp: 50, potionsMax: 1 },
+    completeText: '謝謝！作為回禮，我幫你多準備一瓶藥水。（藥水上限 +1）',
+  },
+  side2: {
+    id: 'side2',
+    type: 'side',
+    name: '岩殼的威脅',
+    giver: 'guide',
+    desc: '東邊出現了殼很硬的岩殼史萊姆，牠們的撲擊很痛。討伐 3 隻就好，小心點。',
+    objective: { kind: 'kill', target: 'rockslime', count: 3, label: '討伐岩殼史萊姆' },
+    reward: { exp: 90, item: 'wind_charm' },
+    completeText: '辛苦了。這個護符是商隊留下的謝禮，給你吧。',
+  },
+  side3: {
+    id: 'side3',
+    type: 'side',
+    name: '藥草的用途',
+    giver: 'alchemist',
+    desc: '營地附近的草叢長了不少藥草。採 4 株給我，我就教你怎麼用後面的調藥桌。對了，鐵匠留下的鍛造台和營火鍋也都可以自由使用喔。',
+    objective: { kind: 'collect', target: 'herb', count: 4, label: '藥草' },
+    consume: true,
+    reward: { exp: 40, consumables: { hi_potion: 2 } },
+    completeText: '採得很好！這兩瓶強效回復藥送你。以後自己調藥時，藥草加上史萊姆凝膠就能做出來了。',
+  },
+};
+
+export const NPCS = [
+  {
+    id: 'guide',
+    name: '嚮導 艾琳',
+    pos: [-3.2, 0, 25.5],
+    look: { coat: '#a8413a', coatDark: '#7d2f2a', hair: '#3a2a20' },
+    greeting: '冒險者，歡迎來到第一層的營地。往北走就是石柱廣場，那裡守著通往上層的階梯。',
+    quests: ['main1', 'main2', 'side2'],
+  },
+  {
+    id: 'alchemist',
+    name: '藥師 托瑪',
+    pos: [4.2, 0, 26.5],
+    look: { coat: '#5b7f3a', coatDark: '#41602a', hair: '#d9d2c0' },
+    greeting: '受傷了嗎？在我這裡休息一下吧，我也能幫你把藥水補滿。',
+    quests: ['side3', 'side1'],
+    service: 'heal',
+  },
+];

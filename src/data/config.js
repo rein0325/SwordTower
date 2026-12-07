@@ -54,15 +54,16 @@ export const PLAYER = {
 export const WHIRLWIND_EXTRA_HIT = 0.6;
 
 export const ENEMY_TYPES = {
-  slime: {
-    id: 'slime',
-    name: '森林史萊姆',
+  boar: {
+    id: 'boar',
+    name: '森林野豬',
+    model: 'boar',
     level: 1,
     exp: 12,
     maxHp: 60,
     radius: 0.7,
     scale: 1,
-    color: '#5fd18b',
+    color: '#8a5a3c', // 毛色
     speed: 3.2,
     aggroRange: 12,
     attackRange: 2.8,
@@ -71,18 +72,19 @@ export const ENEMY_TYPES = {
     staggerTime: 1.8,
     flinchTime: 0.3,
     respawnTime: 10,
-    drops: { itemChance: 0.15, materials: [{ id: 'gel', chance: 0.7 }] },
+    drops: { itemChance: 0.15, materials: [{ id: 'tallow', chance: 0.7 }] },
   },
-  rockslime: {
-    id: 'rockslime',
-    name: '岩殼史萊姆',
+  rockboar: {
+    id: 'rockboar',
+    name: '岩甲野豬',
+    model: 'boar',
     level: 3,
     exp: 30,
     maxHp: 160,
     radius: 0.95,
     scale: 1.35,
-    color: '#b49a72',
-    shell: true,
+    color: '#6b5546',
+    armor: true, // 背上長著岩甲
     speed: 2.6,
     aggroRange: 11,
     attackRange: 3.4,
@@ -91,7 +93,7 @@ export const ENEMY_TYPES = {
     staggerTime: 2.0,
     flinchTime: 0.2,
     respawnTime: 14,
-    drops: { itemChance: 0.35, materials: [{ id: 'gel', chance: 0.4 }, { id: 'shard', chance: 0.6 }] },
+    drops: { itemChance: 0.35, materials: [{ id: 'tallow', chance: 0.4 }, { id: 'shard', chance: 0.6 }] },
   },
 };
 
@@ -123,14 +125,14 @@ export const WORLD = {
   camp: [0, 0, 26],
   bossSpawn: [0, 0, -30],
   enemies: [
-    ['slime', [-7, 0, 6]],
-    ['slime', [6, 0, 3]],
-    ['slime', [-3, 0, -6]],
-    ['slime', [-13, 0, -1]],
-    ['slime', [11, 0, -9]],
-    ['rockslime', [23, 0, -5]],
-    ['rockslime', [27, 0, 4]],
-    ['rockslime', [-25, 0, -13]],
+    ['boar', [-7, 0, 6]],
+    ['boar', [6, 0, 3]],
+    ['boar', [-3, 0, -6]],
+    ['boar', [-13, 0, -1]],
+    ['boar', [11, 0, -9]],
+    ['rockboar', [23, 0, -5]],
+    ['rockboar', [27, 0, 4]],
+    ['rockboar', [-25, 0, -13]],
   ],
   // 採集點：[種類（data/lifeskills.js › GATHER_TYPES）, 位置]
   gatherNodes: [
@@ -153,7 +155,7 @@ export const WORLD = {
     ['alchemy', [3.6, 0, 31.7]],
   ],
   safeRadius: 10.5, // 營地安全區半徑：怪物進不來、會放棄追擊
-  slimeLeash: 22, // 史萊姆離開出生點超過這個距離就回去
+  enemyLeash: 22, // 一般怪物離開出生點超過這個距離就回去
   bossLeash: 34, // BOSS 離開出生點超過這個距離就回去並回滿血
   center: [0, -6],
   boundsRadius: 54,

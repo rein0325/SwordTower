@@ -174,6 +174,11 @@ export class Character {
     this.equipment = { ...this.equipment, ...d.equipment };
     this.inventory = d.inventory ?? [];
     this.materials = d.materials ?? {};
+    // 舊存檔：史萊姆凝膠改為野豬獸脂
+    if (this.materials.gel) {
+      this.materials.tallow = (this.materials.tallow || 0) + this.materials.gel;
+      delete this.materials.gel;
+    }
     this.potionsMax = d.potionsMax ?? START_POTIONS;
     this.consumables = d.consumables ?? {};
     this.quickItem = d.quickItem ?? null;

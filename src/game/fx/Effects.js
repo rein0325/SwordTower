@@ -34,9 +34,10 @@ export class Effects {
     overlay.appendChild(this.toastBox);
   }
 
-  toast(text, color = '#ffffff') {
+  /** rainbow：神話稀有度用，文字與邊框循環變色 */
+  toast(text, color = '#ffffff', rainbow = false) {
     const el = document.createElement('div');
-    el.className = 'toast';
+    el.className = rainbow ? 'toast rainbow-text rainbow-border' : 'toast';
     el.textContent = text;
     el.style.borderLeftColor = color;
     el.style.color = color;

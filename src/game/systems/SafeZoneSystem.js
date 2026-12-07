@@ -3,7 +3,7 @@ import { WORLD } from '../../data/config.js';
 /**
  * 營地安全區規則：
  * - 敵人進不來（CollisionSystem 會把敵人推出去）
- * - 敵人不會追擊區內的玩家（Slime / Boss 會呼叫 isSafe）
+ * - 敵人不會追擊區內的玩家（Enemy / Boss 會呼叫 isSafe）
  * - 區內不受傷（CombatSystem 會檢查）
  */
 export class SafeZoneSystem {

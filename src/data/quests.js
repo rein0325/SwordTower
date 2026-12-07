@@ -1,15 +1,15 @@
 // 任務與 NPC 資料
-// objective.kind: kill（target 可為 slime_any / slime / rockslime / boss）或 collect（target 為材料 id）
+// objective.kind: kill（target 可為 boar_any / boar / rockboar / boss）或 collect（target 為材料 id）
 // reward：exp / item（UNIQUE_ITEMS id）/ potionsMax / consumables（{ 消耗品 id: 數量 }）
 
 export const QUESTS = {
   main1: {
     id: 'main1',
     type: 'main',
-    name: '暴躁的史萊姆',
+    name: '暴躁的野豬',
     giver: 'guide',
-    desc: '最近營地附近的史萊姆變得很暴躁，連商隊都不敢經過。幫我清理一下吧。',
-    objective: { kind: 'kill', target: 'slime_any', count: 6, label: '討伐史萊姆' },
+    desc: '最近營地附近的野豬變得很暴躁，連商隊都不敢經過。幫我清理一下吧。',
+    objective: { kind: 'kill', target: 'boar_any', count: 6, label: '討伐野豬' },
     reward: { exp: 80, item: 'guide_coat' },
     completeText: '做得好！這件外套是我以前穿的，送給你吧。接下來……就是北方的守衛了。',
   },
@@ -27,10 +27,10 @@ export const QUESTS = {
   side1: {
     id: 'side1',
     type: 'side',
-    name: '凝膠收集',
+    name: '獸脂收集',
     giver: 'alchemist',
-    desc: '史萊姆凝膠是做回復藥水的好材料，可以幫我收集 5 個嗎？',
-    objective: { kind: 'collect', target: 'gel', count: 5, label: '史萊姆凝膠' },
+    desc: '野豬獸脂是調藥膏的好材料，可以幫我收集 5 份嗎？',
+    objective: { kind: 'collect', target: 'tallow', count: 5, label: '野豬獸脂' },
     consume: true,
     reward: { exp: 50, potionsMax: 1 },
     completeText: '謝謝！作為回禮，我幫你多準備一瓶藥水。（藥水上限 +1）',
@@ -38,10 +38,10 @@ export const QUESTS = {
   side2: {
     id: 'side2',
     type: 'side',
-    name: '岩殼的威脅',
+    name: '岩甲的威脅',
     giver: 'guide',
-    desc: '東邊出現了殼很硬的岩殼史萊姆，牠們的撲擊很痛。討伐 3 隻就好，小心點。',
-    objective: { kind: 'kill', target: 'rockslime', count: 3, label: '討伐岩殼史萊姆' },
+    desc: '東邊出現了背上長滿岩甲的野豬，牠們的衝撞很痛。眼睛閃紅光就是要衝過來了。討伐 3 隻就好，小心點。',
+    objective: { kind: 'kill', target: 'rockboar', count: 3, label: '討伐岩甲野豬' },
     reward: { exp: 90, item: 'wind_charm' },
     completeText: '辛苦了。這個護符是商隊留下的謝禮，給你吧。',
   },
@@ -54,7 +54,7 @@ export const QUESTS = {
     objective: { kind: 'collect', target: 'herb', count: 4, label: '藥草' },
     consume: true,
     reward: { exp: 40, consumables: { hi_potion: 2 } },
-    completeText: '採得很好！這兩瓶強效回復藥送你。以後自己調藥時，藥草加上史萊姆凝膠就能做出來了。',
+    completeText: '採得很好！這兩瓶強效回復藥送你。以後自己調藥時，藥草加上野豬獸脂就能做出來了。',
   },
 };
 

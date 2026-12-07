@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PLAYER } from '../../data/config.js';
 import { lerp, ease, wrapAngle } from '../utils/math.js';
+import { updateBlink } from './playerModel.js';
 
 // 玩家的程序化動畫：依 Player.state 計算手臂、劍、身體、腿的姿勢，並更新刀光。
 // 想調整揮劍軌跡或姿勢，改下面的 POSE / SWINGS。
@@ -24,6 +25,8 @@ const SWINGS = {
 /** 每幀呼叫一次，把 player 的狀態轉成模型姿勢 */
 export function animatePlayer(p, dt) {
   const m = p.model;
+  p.blinkT = (p.blinkT || 0) + dt;
+  updateBlink(m, p.state === 'hurt' || p.state === 'dead' ? 0.05 : p.blinkT);
   const arm = m.rightArm;
   const sword = m.swordPivot;
   const t = p.stateTime;

@@ -522,3 +522,200 @@ kbd {
 @media (max-width: 760px) {
   .skill-list { grid-template-columns: 1fr; }
 }
+
+/* ==========================================================
+   日系動畫風 HUD 外觀（覆蓋上方的基本樣式）
+   特色：斜切的平行四邊形血條、白色細框、光澤高光、深藍描字
+   ========================================================== */
+:root {
+  --anime-ink: #12203a;          /* 描字與底色用的深藍 */
+  --anime-line: #ffffffd9;       /* 白色細框 */
+  --anime-accent: #6fd3ff;       /* 主色：天空藍 */
+  --anime-gold: #ffd76a;
+  --anime-panel: linear-gradient(100deg, #12203ae6 0%, #1a2f55cc 70%, #1a2f5500 100%);
+}
+
+/* 描字：用多層陰影模擬漫畫字的外框 */
+.hud-name, .boss-name, .qt-name, .enemy-label, .npc-name, .bar-label, .slot-icon, .slot-num, .slot-count, .interact-prompt, .toast {
+  text-shadow:
+    -1px -1px 0 var(--anime-ink), 1px -1px 0 var(--anime-ink),
+    -1px 1px 0 var(--anime-ink), 1px 1px 0 var(--anime-ink),
+    0 2px 4px #0008;
+}
+
+/* ---- 玩家狀態 ---- */
+.hud-player {
+  padding: 10px 40px 10px 16px;
+  background: var(--anime-panel);
+  border-left: 4px solid var(--anime-accent);
+  clip-path: polygon(0 0, 100% 0, 92% 100%, 0 100%);
+}
+.hud-name { font-size: 15px; letter-spacing: 1px; margin-bottom: 7px; }
+.hud-name .lv {
+  display: inline-block;
+  padding: 0 9px;
+  margin-right: 6px;
+  border-radius: 3px;
+  background: linear-gradient(#fff3b8, var(--anime-gold));
+  color: var(--anime-ink);
+  text-shadow: none;
+  font-weight: 900;
+  transform: skewX(-12deg);
+}
+
+.bar {
+  transform: skewX(-18deg);
+  border: 2px solid var(--anime-line);
+  border-radius: 2px;
+  background: #0a1426cc;
+  box-shadow: 0 2px 0 #0006;
+}
+.bar-fill { position: relative; }
+/* 上半部光澤 */
+.bar-fill::after {
+  content: '';
+  position: absolute;
+  left: 0; right: 0; top: 0;
+  height: 45%;
+  background: linear-gradient(#ffffff90, #ffffff10);
+}
+.bar-label { transform: skewX(18deg); line-height: 14px; }
+.bar.hp { height: 20px; }
+.bar.hp .bar-fill { background: linear-gradient(90deg, #35d07a, #8cf5a0); }
+.bar.stamina { height: 10px; width: 88%; }
+.bar.stamina .bar-fill { background: linear-gradient(90deg, #ffb238, #ffe27a); }
+.bar.exp { height: 6px; width: 76%; border-width: 1px; }
+.bar.exp .bar-fill { background: linear-gradient(90deg, #5fb0ff, #c4f0ff); }
+
+/* ---- 快捷欄 ---- */
+.hud-skills { gap: 16px; }
+.slot {
+  width: 62px;
+  height: 62px;
+  border-radius: 12px;
+  border: 2px solid var(--anime-line);
+  background: radial-gradient(circle at 35% 25%, #2f5c9a, #12203a 75%);
+  box-shadow: 0 0 0 3px #12203a99, 0 4px 10px #0008;
+}
+.slot.ready {
+  border-color: #ffffff;
+  box-shadow: 0 0 0 3px var(--anime-accent), 0 0 16px #6fd3ffaa;
+}
+.slot-icon { font-size: 26px; color: #ffffff; }
+.slot-icon.potion { color: #ffb3c0; }
+.slot-cd { background: #0a1426c0; }
+.slot-key {
+  left: 4px; top: 4px;
+  min-width: 0;
+  padding: 0 5px;
+  border: none;
+  border-radius: 3px;
+  background: var(--anime-gold);
+  color: var(--anime-ink);
+  font-weight: 900;
+  line-height: 15px;
+}
+
+/* ---- BOSS 血條 ---- */
+.hud-boss { top: 22px; }
+.boss-name {
+  font-size: 18px;
+  letter-spacing: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.boss-name::before, .boss-name::after {
+  content: '';
+  flex: 1;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #ff9b8a);
+}
+.boss-name::after { background: linear-gradient(90deg, #ff9b8a, transparent); }
+.bar.boss { height: 16px; border-color: #ffe0d8; }
+.bar.boss .bar-fill { background: linear-gradient(90deg, #c42a4a, #ff6b5b 70%, #ffb08a); }
+.hud-boss.enraged .bar.boss { box-shadow: 0 0 14px #ff4a3a99, 0 2px 0 #0006; }
+
+/* ---- 任務追蹤 ---- */
+.qt-item {
+  background: linear-gradient(100deg, #12203ad0, #1a2f5580 80%, transparent);
+  border-left: 4px solid var(--anime-accent);
+  border-radius: 0;
+  clip-path: polygon(0 0, 100% 0, 94% 100%, 0 100%);
+  padding: 7px 26px 7px 12px;
+}
+.qt-item.ready { border-left-color: #7dff9a; }
+
+/* ---- 頭頂名牌與血條 ---- */
+.enemy-label { font-size: 12px; }
+.enemy-track {
+  width: 70px;
+  height: 7px;
+  transform: skewX(-18deg);
+  border: 1.5px solid var(--anime-line);
+  border-radius: 1px;
+  background: #0a1426cc;
+}
+.enemy-bar .fill { background: linear-gradient(#ffa08a, #e0303a); }
+.npc-name { color: #ffffff; font-size: 13px; }
+
+/* ---- 互動提示、通知 ---- */
+.interact-prompt {
+  background: linear-gradient(90deg, #12203ae6, #1a2f55e6);
+  border: 2px solid var(--anime-line);
+  border-radius: 999px;
+  padding: 8px 22px;
+  box-shadow: 0 4px 12px #0007;
+}
+.toast {
+  background: linear-gradient(100deg, #12203ae6, #1a2f55cc);
+  border-left-width: 4px;
+  border-radius: 0;
+  clip-path: polygon(4% 0, 100% 0, 100% 100%, 0 100%);
+  padding: 7px 14px 7px 20px;
+}
+.buff-chip { border-radius: 999px; padding: 1px 8px; background: #12203acc; }
+
+/* ---- 選單面板：加上斜切的亮色頂邊 ---- */
+.menu-panel {
+  background: linear-gradient(#14264af5, #0d1726f5);
+  border: 2px solid #ffffff40;
+  box-shadow: 0 0 0 4px #12203a99, 0 20px 60px #0009;
+  position: relative;
+}
+.menu-panel::before {
+  content: '';
+  position: absolute;
+  left: 0; right: 0; top: 0;
+  height: 4px;
+  background: linear-gradient(90deg, var(--anime-accent), #b9f0ff 40%, var(--anime-gold));
+}
+.quest-tag, .tag-stagger { text-shadow: none; }
+.quest-tag { transform: skewX(-12deg); border-radius: 2px; }
+
+/* ---- 神話稀有度：彩虹循環變色（動畫會蓋過行內的備用色） ---- */
+@keyframes rainbowText {
+  0% { color: #ff5a5a; } 16% { color: #ffaa4d; } 33% { color: #ffe75a; } 50% { color: #6fe07a; }
+  66% { color: #5fc8ff; } 83% { color: #b07dff; } 100% { color: #ff5a5a; }
+}
+@keyframes rainbowBorder {
+  0% { border-color: #ff5a5a; } 16% { border-color: #ffaa4d; } 33% { border-color: #ffe75a; } 50% { border-color: #6fe07a; }
+  66% { border-color: #5fc8ff; } 83% { border-color: #b07dff; } 100% { border-color: #ff5a5a; }
+}
+.rainbow-text { animation: rainbowText 2.4s linear infinite; }
+.rainbow-border { animation: rainbowBorder 2.4s linear infinite; }
+.rainbow-text.rainbow-border { animation: rainbowText 2.4s linear infinite, rainbowBorder 2.4s linear infinite; }
+.banner-mythic { font-size: 52px; animation: rainbowText 1.2s linear infinite; }
+.item-look { font-size: 12px; color: #cfe3ff; margin: -6px 0 10px; }
+
+/* ---- 背包：裝備縮圖、滑鼠提示、比較 ---- */
+.item-thumb { width: 88%; height: 88%; object-fit: contain; pointer-events: none; filter: drop-shadow(0 2px 2px #0008); }
+.bag-slot { padding: 0; overflow: hidden; }
+.bag-slot:hover:not(.empty) { transform: translateY(-1px); box-shadow: 0 0 10px #ffffff40; }
+.equip-slot { display: flex; align-items: center; gap: 8px; }
+.equip-thumb { width: 42px; height: 42px; flex-shrink: 0; display: grid; place-items: center; border-radius: 6px; background: #ffffff0a; }
+.item-tooltip { position: fixed; z-index: 50; pointer-events: none; }
+.item-tooltip .item-card { background: #0f1c33f5; box-shadow: 0 0 0 3px #12203a99, 0 10px 30px #000a; }
+.compare-label { font-size: 12px; font-weight: 800; color: #9fd4ff; letter-spacing: 1px; margin-bottom: 6px; }
+.compare-label.mt { margin-top: 14px; }

@@ -31,7 +31,7 @@ export class QuestLog {
 
   static matches(target, typeId) {
     if (target === typeId) return true;
-    return target === 'slime_any' && (typeId === 'slime' || typeId === 'rockslime');
+    return target === 'boar_any' && (typeId === 'boar' || typeId === 'rockboar');
   }
 
   /** 擊殺時呼叫，回傳剛剛達成目標的任務 */

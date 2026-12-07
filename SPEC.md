@@ -84,7 +84,9 @@ SAO/
    ├─ data/                ── 資料（調數值改這裡）──
    │  ├─ config.js         玩家動作、敵人種類、BOSS、世界配置（含安全區）
    │  ├─ progression.js    基礎能力、升級曲線、屬性點、背包大小
-   │  ├─ items.js          稀有度、裝備底材（掉落／鍛造）、詞條、固定裝備、材料、rollItem / makeUnique / craftItem
+   │  ├─ items.js          稀有度（七級）、裝備底材（掉落／鍛造）、詞條、固定裝備、材料、rollItem / makeUnique / craftItem
+   │  ├─ gearLooks.js      防具、飾品外觀（目前用於背包縮圖）
+   │  ├─ weaponLooks.js    武器外觀零件（劍身、護手、握柄、柄頭、金屬）、rollWeaponLook / weaponLookOf
    │  ├─ quests.js         任務內容、NPC 資料
    │  ├─ lifeskills.js     熟練度種類與升級曲線、戰鬥熟練度、採集點種類
    │  ├─ recipes.js        製作設施、配方、裝備分解
@@ -104,8 +106,11 @@ SAO/
    │  ├─ entities/         ── 場景物件 ──
    │  │  ├─ Player.js          玩家狀態機與操作
    │  │  ├─ PlayerAnimator.js  玩家程序化動畫（揮劍軌跡、翻滾、格檔姿勢、刀光）
-   │  │  ├─ playerModel.js     玩家／NPC 模型組裝、SwordTrail 刀光
-   │  │  ├─ Slime.js           一般敵人（森林、岩殼史萊姆共用）
+   │  │  ├─ playerModel.js     玩家／NPC 模型組裝、setWeaponLook 換武器外觀、SwordTrail 刀光
+   │  │  ├─ weaponModel.js     依外觀資料組裝單手劍（buildWeapon）
+   │  │  ├─ gearModels.js      防具、飾品小模型（buildArmor / buildAccessory）
+   │  │  ├─ Enemy.js           一般敵人 AI（森林野豬、岩甲野豬共用）
+   │  │  ├─ boarModel.js       野豬模型（`armor: true` 加岩甲）
    │  │  ├─ Boss.js            BOSS AI 與招式
    │  │  ├─ bossModel.js       BOSS 模型
    │  │  ├─ Npc.js             營地 NPC
@@ -192,9 +197,12 @@ model、data ──不依賴──▶ 任何其他模組
 
 | 系統 | 邏輯 | 數值 |
 |---|---|---|
-| 一般敵人 AI | `entities/Slime.js` › `update()`（狀態機） | `data/config.js` › `ENEMY_TYPES` |
-| 一般敵人模型 | `entities/Slime.js` › `constructor()`（`shell: true` 加岩殼） | `ENEMY_TYPES[].color / scale` |
-| 敵人頭上血條 | `entities/Slime.js` › `updateUI()`；樣式 `index.css` › `.enemy-bar` | — |
+| 一般敵人 AI | `entities/Enemy.js` › `update()`（狀態機）、`updateVisual()`（姿勢、眼睛紅光） | `data/config.js` › `ENEMY_TYPES` |
+| 一般敵人模型 | `entities/boarModel.js` › `buildBoar()`；`Enemy.js` 的 `MODELS` 依 `cfg.model` 選模型 | `ENEMY_TYPES[].model / color / armor / scale` |
+| 動漫描邊、皮膚材質 | `world/materials.js` › `addOutline(root, 粗細)`、`skinToon()` | — |
+| 動漫臉（眼睛、眉毛、腮紅）、眨眼 | `entities/playerModel.js` › `buildAnimeFace()`、`updateBlink()` | `buildPlayerModel(opts)` 的 `eyes` 眼睛顏色 |
+| HUD 動畫風外觀 | `index.css` 最後的「日系動畫風 HUD 外觀」區塊（`--anime-*` 變數） | — |
+| 敵人頭上血條 | `entities/Enemy.js` › `updateUI()`；樣式 `index.css` › `.enemy-bar` | — |
 | BOSS AI | `entities/Boss.js` › `update()`、`chooseAction()`、`updateAttack()` | `data/config.js` › `BOSS` |
 | BOSS 模型 | `entities/bossModel.js` › `buildGolem()` | — |
 | BOSS 姿勢動畫 | `entities/Boss.js` › `applyPose()`（各招式姿勢寫在 `updateAttack()`） | — |
@@ -202,7 +210,7 @@ model、data ──不依賴──▶ 任何其他模組
 | BOSS 重擊紅圈 | `entities/Boss.js` › `indicator`、`updateAttack()` 的 `slam` | `BOSS.attacks.slam` |
 | BOSS 暴怒 | `entities/Boss.js` › `takeDamage()` | `BOSS.phase2` |
 | BOSS 重生 | `Game.js` › `updateBossRespawn()` | `BOSS.respawnTime` |
-| 脫離追擊 | 史萊姆：`entities/Slime.js` 的 `return` 狀態；BOSS：`entities/Boss.js` › `update()` 開頭與 `return` 狀態 | `WORLD.slimeLeash / bossLeash` |
+| 脫離追擊 | 一般怪物：`entities/Enemy.js` 的 `return` 狀態；BOSS：`entities/Boss.js` › `update()` 開頭與 `return` 狀態 | `WORLD.enemyLeash / bossLeash` |
 | 敵人配置 | `Game.js` › `constructor()` 依 `WORLD.enemies` 建立 | `WORLD.enemies` |
 
 ### 4.3 角色成長
@@ -212,7 +220,10 @@ model、data ──不依賴──▶ 任何其他模組
 | 能力值計算 | `model/Character.js` › `recalc()` | `data/progression.js` › `BASE_STATS / LEVEL_GROWTH` |
 | 經驗與升級 | `model/Character.js` › `addExp()`；演出在 `systems/ProgressionSystem.js` › `gainExp()` | `LEVEL` |
 | 屬性點分配 | `systems/ProgressionSystem.js` › `allocate()` → `model/Character.js` › `allocate()` | `ATTRIBUTES` |
-| 能力值套用到玩家 | `systems/ProgressionSystem.js` › `applyStats()`（含劍身光色） | — |
+| 能力值套用到玩家 | `systems/ProgressionSystem.js` › `applyStats()`（含換手上武器外觀） | — |
+| 武器外觀（零件組合） | `data/weaponLooks.js` › `rollWeaponLook()`、`weaponLookOf()`；組裝在 `entities/weaponModel.js` › `buildWeapon()`；換裝在 `playerModel.js` › `setWeaponLook()` | `WEAPON_BASE_LOOKS`（每種底材的金屬與劍身）、`ORNATE`（稀有度→華麗程度） |
+| 背包裝備縮圖 | `fx/ItemIcons.js`（`game.itemIcons.get(item)`，離屏渲染並依外觀快取）；模型來自 `weaponModel.js`、`gearModels.js` | `data/gearLooks.js` › `ARMOR_LOOKS / ACCESSORY_LOOKS` |
+| 背包操作：滑鼠移上看屬性、點一下與目前裝備比較 | `ui/Menu.jsx` › `BagTab`、`ItemTooltip`、`ItemIcon` | — |
 | 擊殺獎勵 | `systems/ProgressionSystem.js` › `onEnemyKilled()`（監聽 `enemyKilled`） | `ENEMY_TYPES[].exp`、`BOSS.exp` |
 
 ### 4.4 裝備與背包
@@ -352,7 +363,7 @@ Game.loop()                          requestAnimationFrame
 
 | 事件 | 發出者 | 接收者 | 用途 |
 |---|---|---|---|
-| `enemyKilled` (enemy) | `Slime.takeDamage()`、`Boss.takeDamage()` | `ProgressionSystem`（經驗、掉落）→ `QuestSystem`（任務進度） | 擊殺 |
+| `enemyKilled` (enemy) | `Enemy.takeDamage()`、`Boss.takeDamage()` | `ProgressionSystem`（經驗、掉落）→ `QuestSystem`（任務進度） | 擊殺 |
 | `levelUp` ({level, gained}) | `ProgressionSystem.gainExp()` | （目前無，預留） | 升級 |
 | `bossFirstKill` (boss) | `ProgressionSystem.onEnemyKilled()` | `Game`（進入通關演出） | 首殺 BOSS |
 | `progress` () | 成長、任務、熟練度、採集、製作、消耗品系統 | `SaveSystem`（自動存檔） | 需要存檔 |
@@ -386,16 +397,18 @@ Game.loop()                          requestAnimationFrame
 - 動畫：`entities/PlayerAnimator.js` › `animatePlayer()` 的 `switch`。
 - 連擊銜接：在 `cancelAt` 之後，若已預先按下攻擊就接下一段；也可以用閃避或技能取消。
 
-### 5.5 一般敵人狀態（`Slime.state`）
+### 5.5 一般敵人狀態（`Enemy.state`）
 
 ```
-idle ──玩家進入仇恨範圍且不在安全區──▶ chase ──進入攻擊距離──▶ windup（蓄力、變色）
+idle ──玩家進入仇恨範圍且不在安全區──▶ chase ──進入攻擊距離──▶ windup（蓄力刨地）
   ▲                                     │                         │
   │                                     │                         ▼
-return ◀──玩家進安全區／太遠／超出範圍──┘                    lunge（撲擊）──▶ recover ──▶ chase
+return ◀──玩家進安全區／太遠／超出範圍──┘                    lunge（衝撞）──▶ recover ──▶ chase
                                                                    │
 被打：flinch   被完美格檔：stagger   死亡：dead ──重生時間到──▶ idle
 ```
+
+攻擊預告規則：**所有怪物（含 BOSS）一律用眼睛閃紅光**提示格檔時機，身體不變色。命中前 `attack.flashLead` 秒眼睛轉紅並發光，蓄力前段只有微弱紅光。受擊時的全身白閃不是攻擊預告。
 
 ### 5.6 BOSS 狀態（`Boss.state`）
 
@@ -478,33 +491,39 @@ dormant ──玩家靠近或攻擊它──▶ idle ──▶ chooseAction()
 - 裝備欄：`weapon` / `armor` / `accessory`
 - 物品格式：`{ uid, key, name, slot, rarity, stats: { atk: 6, crit: 0.03, ... }, fixed, desc? }`
 
-| 稀有度 | 底材倍率 | 額外詞條數 | 掉落權重 |
-|---|---|---|---|
-| 普通 common | 1.0 | 0 | 55 |
-| 精良 uncommon | 1.15 | 1 | 30 |
-| 稀有 rare | 1.3 | 2 | 12 |
-| 史詩 epic | 1.5 | 3 | 3 |
-| 傳說 legendary | 1.75 | 4 | 0（只能鍛造） |
+| 稀有度 | 顏色 | 底材倍率 | 額外詞條數 | 掉落權重 |
+|---|---|---|---|---|
+| 普通 common | 白 | 1.0 | 0 | 52 |
+| 優秀 uncommon | 綠 | 1.12 | 1 | 30 |
+| 精良 rare | 藍 | 1.25 | 2 | 12 |
+| 極品 superior | 黃 | 1.4 | 3 | 4.5 |
+| 史詩 epic | 紫 | 1.55 | 3 | 1.5 |
+| 傳說 legendary | 紅 | 1.75 | 4 | 0（只能鍛造） |
+| 神話 mythic | 彩虹循環變色 | 2.0 | 5 | 0（不掉落、不能鍛造） |
+
+- 武器外觀：武器物品誕生時就抽好 `look`（劍身 × 護手 × 握柄 × 柄頭 × 金屬）並跟著存檔；舊存檔沒有 `look` 的武器用 uid 當種子補上，外觀固定不變。**手上的武器不做任何特效**（不發光、不冒粒子），稀有度只影響造型華麗程度與寶石顏色。
+- **神話**：全遊戲只有 14 把固定的神話武器（之後在 `UNIQUE_ITEMS` 逐一設計），不會隨機掉落、鍛造不出來，也不能分解或丟棄（`CraftingSystem.salvage()`、`ProgressionSystem.discard()` 會擋）。玩家鍛造的上限是傳說。
+- 神話（`rainbow: true`）的介面文字與邊框用 `index.css` › `.rainbow-text / .rainbow-border` 循環變色；`data/items.js` › `rarityClass()` 給 class。地上掉落光柱也會變色（`LootManager.update()`）。
 
 - 底材依怪物等級篩選（底材等級 ≤ 怪物等級 + 1）。
-- 詞條規則（企畫書 9.2）：野外怪物＝隨機詞條（`rollItem`）；任務、BOSS＝固定詞條（`makeUnique`）；玩家鍛造＝隨機詞條（`craftItem`，標記 `crafted: true`）。BOSS 首殺掉落「苔岩之刃」，之後掉落稀有以上的隨機裝備。
+- 詞條規則（企畫書 9.2）：野外怪物＝隨機詞條（`rollItem`）；任務、BOSS＝固定詞條（`makeUnique`）；玩家鍛造＝隨機詞條（`craftItem`，標記 `crafted: true`）。BOSS 首殺掉落「苔岩之刃」，之後掉落精良以上的隨機裝備。
 
 ### 6.4 敵人一覽
 
 | 種類 | 等級 | HP | 經驗 | 攻擊 | 掉落 |
 |---|---|---|---|---|---|
-| 森林史萊姆 `slime` | 1 | 60 | 12 | 撲擊 10 | 裝備 15%、凝膠 70% |
-| 岩殼史萊姆 `rockslime` | 3 | 160 | 30 | 撲擊 18 | 裝備 35%、凝膠 40%、岩殼碎片 60% |
-| 苔岩守衛 `boss` | 5 | 1500 | 300 | 揮擊 26／重擊 48（半徑 2.6）／衝撞 34 | 首殺固定武器，之後稀有以上隨機 |
+| 森林野豬 `boar` | 1 | 60 | 12 | 衝撞 10 | 裝備 15%、獸脂 70% |
+| 岩甲野豬 `rockboar` | 3 | 160 | 30 | 衝撞 18 | 裝備 35%、獸脂 40%、岩甲碎片 60% |
+| 苔岩守衛 `boss` | 5 | 1500 | 300 | 揮擊 26／重擊 48（半徑 2.6）／衝撞 34 | 首殺固定武器，之後精良以上隨機 |
 
 ### 6.5 任務
 
 | id | 類型 | 委託人 | 目標 | 前置 | 獎勵 |
 |---|---|---|---|---|---|
-| `main1` | 主線 | 嚮導 艾琳 | 討伐史萊姆（兩種皆算）×6 | — | 經驗 80、嚮導的旅行外套 |
+| `main1` | 主線 | 嚮導 艾琳 | 討伐野豬（兩種皆算，`boar_any`）×6 | — | 經驗 80、嚮導的旅行外套 |
 | `main2` | 主線 | 嚮導 艾琳 | 擊敗苔岩守衛 | `main1` | 經驗 300 |
-| `side1` | 支線 | 藥師 托瑪 | 交出史萊姆凝膠 ×5（會扣除） | — | 經驗 50、藥水上限 +1 |
-| `side2` | 支線 | 嚮導 艾琳 | 討伐岩殼史萊姆 ×3 | — | 經驗 90、疾風護符 |
+| `side1` | 支線 | 藥師 托瑪 | 交出野豬獸脂 ×5（會扣除） | — | 經驗 50、藥水上限 +1 |
+| `side2` | 支線 | 嚮導 艾琳 | 討伐岩甲野豬 ×3 | — | 經驗 90、疾風護符 |
 | `side3` | 支線 | 藥師 托瑪 | 交出藥草 ×4（會扣除） | — | 經驗 40、強效回復藥 ×2 |
 
 - 狀態流程：`locked → available → active → ready → completed`
@@ -517,7 +536,7 @@ dormant ──玩家靠近或攻擊它──▶ idle ──▶ chooseAction()
 - BOSS 廣場 `(0, -30)`，石柱圍成半徑 16 的圓，南側是入口。
 - 遠方高塔 `(25, -190)`，只是背景。
 - 製作設施（營地內）：鍛造台 `(-3.6, 31.6)`、營火鍋 `(1.7, 28.7)`（營火旁）、調藥桌 `(3.6, 31.7)`。
-- 採集點：藥草叢 6 處散布在營地周圍與草原；礦脈 4 處，其中 `(-13, 31)` 在營地旁很安全，其餘 3 處在岩殼史萊姆附近；池塘 `(-21, 21)` 在營地西側。樹和岩石不會長在採集點附近（`world/world.js` › `nearGatherNode`）。
+- 採集點：藥草叢 6 處散布在營地周圍與草原；礦脈 4 處，其中 `(-13, 31)` 在營地旁很安全，其餘 3 處在岩甲野豬附近；池塘 `(-21, 21)` 在營地西側。樹和岩石不會長在採集點附近（`world/world.js` › `nearGatherNode`）。
 - 面向角度 `facing`：0 = 面向 +Z，π = 面向 -Z（北方，朝 BOSS）。
 
 ### 6.7 熟練度
@@ -553,19 +572,20 @@ dormant ──玩家靠近或攻擊它──▶ idle ──▶ chooseAction()
 | 稀有度 | 權重 |
 |---|---|
 | 普通 | max(5, 50 − 5×Lv) |
-| 精良 | 32 |
-| 稀有 | 10 + 3×Lv |
-| 史詩 | 2 + 1.5×Lv |
-| 傳說 | Lv 6 起 (Lv − 5) × 1.5 |
+| 優秀 | 32 |
+| 精良 | 10 + 3×Lv |
+| 極品 | 3 + 2×Lv |
+| 史詩 | 1 + 1.2×Lv |
+| 傳說 | Lv 6 起 (Lv − 5) × 1.5（鍛造上限） |
 
 | 配方 | 需要 | 材料 | 成品基礎能力 |
 |---|---|---|---|
 | 銅刃單手劍 | Lv 1 | 銅礦石 ×3 | 攻擊 8 |
-| 銅片護甲 | Lv 1 | 銅礦石 ×3、史萊姆凝膠 ×2 | 防禦 7、生命 15 |
+| 銅片護甲 | Lv 1 | 銅礦石 ×3、野豬獸脂 ×2 | 防禦 7、生命 15 |
 | 精鐵單手劍 | Lv 2 | 鐵礦石 ×3、銅礦石 ×2 | 攻擊 14 |
-| 精鐵胸甲 | Lv 3 | 鐵礦石 ×4、岩殼碎片 ×2 | 防禦 13、生命 30 |
+| 精鐵胸甲 | Lv 3 | 鐵礦石 ×4、岩甲碎片 ×2 | 防禦 13、生命 30 |
 | 魔晶護符 | Lv 4 | 魔晶石 ×2、鐵礦石 ×2 | 暴擊率 5%、暴擊傷害 20% |
-| 魔晶之刃 | Lv 5 | 魔晶石 ×3、鐵礦石 ×4、岩殼碎片 ×3 | 攻擊 22、暴擊率 3% |
+| 魔晶之刃 | Lv 5 | 魔晶石 ×3、鐵礦石 ×4、岩甲碎片 ×3 | 攻擊 22、暴擊率 3% |
 
 **烹飪（營火鍋）與製藥（調藥桌）**
 
@@ -574,9 +594,9 @@ dormant ──玩家靠近或攻擊它──▶ idle ──▶ chooseAction()
 | 烤河魚 | 營火鍋 | Lv 1 | 河魚 ×1 | 回復 40，60 秒內每秒回復 2 |
 | 野莓派 | 營火鍋 | Lv 2 | 野莓 ×3、藥草 ×1 | 90 秒內耐力回復 +40% |
 | 銀鱗魚湯 | 營火鍋 | Lv 3 | 銀鱗魚 ×1、藥草 ×2 | 回復 30，120 秒內攻擊力 +15% |
-| 強效回復藥 | 調藥桌 | Lv 1 | 藥草 ×2、史萊姆凝膠 ×1 | 立即回復 50% 生命 |
-| 鐵壁藥劑 | 調藥桌 | Lv 2 | 藥草 ×2、岩殼碎片 ×1 | 120 秒內防禦 +12 |
-| 月光藥劑 | 調藥桌 | Lv 3 | 月光草 ×1、史萊姆凝膠 ×2 | 120 秒內暴擊率 +10%、暴擊傷害 +20% |
+| 強效回復藥 | 調藥桌 | Lv 1 | 藥草 ×2、野豬獸脂 ×1 | 立即回復 50% 生命 |
+| 鐵壁藥劑 | 調藥桌 | Lv 2 | 藥草 ×2、岩甲碎片 ×1 | 120 秒內防禦 +12 |
+| 月光藥劑 | 調藥桌 | Lv 3 | 月光草 ×1、野豬獸脂 ×2 | 120 秒內暴擊率 +10%、暴擊傷害 +20% |
 
 - 料理共用一個效果欄（`buff.id = 'food'`），藥劑共用另一個（`'tonic'`），同類再吃會取代舊的。
 - 持續效果在死亡重生時清除，也不存檔。
@@ -586,10 +606,12 @@ dormant ──玩家靠近或攻擊它──▶ idle ──▶ chooseAction()
 | 稀有度 | 回收 |
 |---|---|
 | 普通 | 銅礦石 ×1 |
-| 精良 | 銅礦石 ×2 |
-| 稀有 | 銅礦石 ×2、鐵礦石 ×1 |
-| 史詩 | 鐵礦石 ×2、魔晶石 ×1 |
+| 優秀 | 銅礦石 ×2 |
+| 精良 | 銅礦石 ×2、鐵礦石 ×1 |
+| 極品 | 鐵礦石 ×2、魔晶石 ×1 |
+| 史詩 | 鐵礦石 ×3、魔晶石 ×1 |
 | 傳說 | 鐵礦石 ×3、魔晶石 ×2 |
+| 神話 | 不能分解 |
 
 ---
 
@@ -609,7 +631,7 @@ dormant ──玩家靠近或攻擊它──▶ idle ──▶ chooseAction()
 | BOSS 重擊範圍 | `data/config.js` | `BOSS.attacks.slam.radius / offset` |
 | BOSS 暴怒 | `data/config.js` | `BOSS.phase2` |
 | 安全區大小 | `data/config.js` | `WORLD.safeRadius` |
-| 怪物放棄追擊距離 | `data/config.js` | `WORLD.slimeLeash / bossLeash` |
+| 怪物放棄追擊距離 | `data/config.js` | `WORLD.enemyLeash / bossLeash` |
 | 怪物配置 | `data/config.js` | `WORLD.enemies` |
 | 升級經驗、每級點數 | `data/progression.js` | `LEVEL` |
 | 屬性點效果、初始能力 | `data/progression.js` | `ATTRIBUTES`、`BASE_STATS` |
@@ -637,9 +659,9 @@ dormant ──玩家靠近或攻擊它──▶ idle ──▶ chooseAction()
 
 ### 8.1 新增一種敵人
 
-1. `data/config.js` › `ENEMY_TYPES`：複製 `slime`，改 `id`、`name`、數值、`color`、`scale`。
+1. `data/config.js` › `ENEMY_TYPES`：複製 `boar`，改 `id`、`name`、數值、`color`、`scale`。
 2. `WORLD.enemies` 加入 `['新id', [x, 0, z]]`。
-3. 外觀不同時：在 `entities/Slime.js` › `constructor()` 仿照 `cfg.shell` 加旗標與模型。
+3. 外觀不同時：新增 `entities/xxxModel.js`（回傳 `root、body、head、legs、eyeMat、glowMat、glows、mats`，最後呼叫 `addOutline`），在 `Enemy.js` 的 `MODELS` 註冊，`ENEMY_TYPES[].model` 指向它。眼睛一定要能閃紅光。
 4. 任務要計算它：調整 `model/QuestLog.js` › `matches()`，或在任務中直接用新 id 當 `target`。
 
 > 行為完全不同的敵人（例如遠程），請在 `entities/` 新增類別，並實作以下介面：
@@ -721,7 +743,7 @@ dormant ──玩家靠近或攻擊它──▶ idle ──▶ chooseAction()
     "attrs": { "vit": 1, "str": 2, "tgh": 0, "dex": 0, "agi": 0 },
     "equipment": { "weapon": {物品}, "armor": {物品}, "accessory": null },
     "inventory": [ {物品}, ... ],
-    "materials": { "gel": 3, "shard": 1, "herb": 2, "copper": 5 },
+    "materials": { "tallow": 3, "shard": 1, "herb": 2, "copper": 5 },
     "potionsMax": 4,
     "consumables": { "grilled_fish": 2, "hi_potion": 1 },
     "quickItem": "grilled_fish",
@@ -748,7 +770,7 @@ dormant ──玩家靠近或攻擊它──▶ idle ──▶ chooseAction()
 const g = window.__game;
 g.progression.gainExp(500);                    // 直接升級
 g.char.points += 10;                           // 加屬性點
-g.char.addMaterial('gel', 5);                  // 給材料
+g.char.addMaterial('tallow', 5);                  // 給材料
 g.player.pos.set(0, 0, -22);                   // 傳送到 BOSS 前
 g.boss.hp = 50;                                // BOSS 剩一點血
 g.player.hp = g.char.stats.hp;                 // 回滿血
@@ -791,7 +813,7 @@ g.input.pressed.set('KeyF', performance.now()); // 模擬按下 F（測試採集
 - 消耗品只能從背包或快捷欄 E 使用，快捷欄只有一格。
 - 主動技能只有旋風斬；熟練度系統已可直接套用到之後新增的技能。
 - 模型都是基本幾何體，之後可換成 VRoid / Mixamo 的 GLB 模型（替換 `entities/playerModel.js`、`entities/bossModel.js`）。
-- `entities/Slime.js` 同時負責模型與 AI；之後加入更多敵人時，可以仿照 BOSS 把模型拆到 `slimeModel.js`。
+- 舊存檔裡的 `gel`（史萊姆凝膠）載入時會自動換成 `tallow`（`model/Character.js` › `load()`）。
 - 正式版 JS 約 800KB，主要是 Three.js 本身。
 
 **依企畫書的下一步（第四階段）**

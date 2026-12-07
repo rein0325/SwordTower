@@ -53,7 +53,7 @@ export class CraftingSystem {
       const item = craftItem(r.output.equip, lv);
       g.progression.giveItem(item);
       const rr = RARITY[item.rarity];
-      this.lastResult = { text: `鍛造完成：【${rr.name}】${item.name}`, color: rr.color };
+      this.lastResult = { text: `鍛造完成：【${rr.name}】${item.name}`, color: rr.color, rainbow: !!rr.rainbow };
       if (item.rarity === 'legendary') g.effects.banner('傳說級裝備誕生！', 'victory', 2);
     } else {
       const c = CONSUMABLES[r.output.consumable];
@@ -75,7 +75,8 @@ export class CraftingSystem {
   salvage(uid) {
     const g = this.game;
     const item = g.char.inventory.find((i) => i.uid === uid);
-    if (!item || !g.char.discard(uid)) return false;
+    if (!item || RARITY[item.rarity]?.rainbow) return false; // 神話武器不能分解
+    if (!g.char.discard(uid)) return false;
     const parts = [];
     for (const [id, n] of Object.entries(SALVAGE[item.rarity] || {})) {
       g.char.addMaterial(id, n);

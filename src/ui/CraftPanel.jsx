@@ -21,7 +21,7 @@ export default function CraftPanel({ craft, game }) {
           </button>
         </div>
         {craft.result && (
-          <div className="craft-result" style={{ color: craft.result.color, borderColor: craft.result.color }}>
+          <div className={`craft-result ${craft.result.rainbow ? 'rainbow-text rainbow-border' : ''}`} style={{ color: craft.result.color, borderColor: craft.result.color }}>
             {craft.result.text}
           </div>
         )}

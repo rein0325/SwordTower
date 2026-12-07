@@ -6,10 +6,11 @@ import { EventBus } from './core/EventBus.js';
 import { Input } from './core/Input.js';
 import { buildWorld } from './world/world.js';
 import { Effects } from './fx/Effects.js';
+import { ItemIcons } from './fx/ItemIcons.js';
 import { Sfx } from './fx/audio.js';
 
 import { Player } from './entities/Player.js';
-import { Slime } from './entities/Slime.js';
+import { Enemy } from './entities/Enemy.js';
 import { Boss } from './entities/Boss.js';
 import { Npc } from './entities/Npc.js';
 import { LootManager } from './entities/LootManager.js';
@@ -39,7 +40,7 @@ import { buildHudSnapshot } from './systems/HudSnapshot.js';
  *
  * 模組存取方式（各 entity / system 透過 game 取得）：
  *   game.input / events / effects / audio / camera
- *   game.player / enemies / slimes / boss / npcs / loot
+ *   game.player / enemies / fieldEnemies / boss / npcs / loot
  *   game.char（角色成長資料） / questLog（任務狀態資料） / stats（遊玩統計）
  *   game.combat / collision / safeZone / progression / questSystem / dialogs / saves
  *   game.proficiency / buffs / consumables / gathering / crafting / interaction
@@ -63,14 +64,15 @@ export class Game {
 
     // 場景物件
     this.player = new Player(this.scene);
-    this.slimes = WORLD.enemies.map(([type, pos]) => new Slime(this.scene, type, pos, this));
+    this.fieldEnemies = WORLD.enemies.map(([type, pos]) => new Enemy(this.scene, type, pos, this));
     this.boss = new Boss(this.scene, WORLD.bossSpawn);
-    this.enemies = [...this.slimes, this.boss];
+    this.enemies = [...this.fieldEnemies, this.boss];
     this.npcs = NPCS.map((d) => new Npc(this.scene, d, overlay));
     this.loot = new LootManager(this.scene);
 
     // 系統（ProgressionSystem 要在 QuestSystem 之前建立：事件處理順序）
     this.camera = new CameraController(this);
+    this.itemIcons = new ItemIcons(); // 背包裝備縮圖
     this.combat = new CombatSystem(this);
     this.collision = new CollisionSystem(this);
     this.safeZone = new SafeZoneSystem(this);
@@ -191,7 +193,7 @@ export class Game {
     this.player.reset(WORLD.playerSpawn, this.char.potionsMax);
     this.progression.applyStats();
     this.player.hp = this.char.stats.hp;
-    this.slimes.forEach((s) => s.reset());
+    this.fieldEnemies.forEach((s) => s.reset());
     this.boss.reset();
     if (!keepLoot) this.loot.clear();
     this.effects.clear();
@@ -350,6 +352,7 @@ export class Game {
     document.removeEventListener('pointerlockchange', this.onLockChange);
     this.canvas.removeEventListener('click', this.onCanvasClick);
     this.input.dispose();
+    this.itemIcons.dispose();
     this.events.clear();
     this.enemies.forEach((e) => e.dispose(this.scene));
     this.npcs.forEach((n) => n.dispose(this.scene));

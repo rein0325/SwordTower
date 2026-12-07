@@ -1,11 +1,18 @@
 import * as THREE from 'three';
 import { ENEMY_TYPES, WORLD } from '../../data/config.js';
-import { toon, mesh } from '../world/materials.js';
 import { angleLerp } from '../utils/math.js';
+import { buildBoar } from './boarModel.js';
 
-const WARN_COLOR = new THREE.Color('#ffb347');
+/** 怪物模型工廠：cfg.model → 建模函式（回傳 root、body、head、legs、eyeMat、glowMat、glows、mats） */
+const MODELS = {
+  boar: (cfg) => buildBoar({ color: cfg.color, armor: cfg.armor }),
+};
 
-export class Slime {
+/**
+ * 一般怪物（野外）：狀態機 idle → chase → windup → lunge（衝撞）→ recover。
+ * 攻擊預告：所有怪物一律是「眼睛閃紅光」，身體不變色。
+ */
+export class Enemy {
   constructor(scene, typeId, spawn, game) {
     const cfg = ENEMY_TYPES[typeId];
     this.cfg = cfg;
@@ -15,44 +22,16 @@ export class Slime {
     this.isBoss = false;
     this.radius = cfg.radius;
     this.hitHeight = 0.6 * cfg.scale;
-    this.baseColor = new THREE.Color(cfg.color);
     this.spawn = new THREE.Vector3(...spawn);
     this.pos = this.spawn.clone();
     this.vel = new THREE.Vector3();
     this.lungeDir = new THREE.Vector3();
 
-    this.root = new THREE.Group();
-    this.body = new THREE.Group();
-    this.root.add(this.body);
-    this.mat = toon(this.baseColor.clone(), { transparent: true, opacity: 0.92, emissive: '#000000' });
-    const blob = mesh(new THREE.SphereGeometry(0.7, 20, 14), this.mat);
-    blob.scale.set(1, 0.8, 1);
-    blob.position.y = 0.56;
-    this.body.add(blob);
-    const eyeMat = new THREE.MeshBasicMaterial({ color: '#1d2b24' });
-    const shine = new THREE.MeshBasicMaterial({ color: '#ffffff' });
-    for (const sx of [-1, 1]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), eyeMat);
-      eye.position.set(sx * 0.22, 0.72, 0.56);
-      const s = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 5), shine);
-      s.position.set(0.025, 0.03, 0.06);
-      eye.add(s);
-      this.body.add(eye);
-    }
-    if (cfg.shell) {
-      // 岩殼：背上的石塊
-      const shellMat = toon('#8a7a62');
-      for (let i = 0; i < 5; i++) {
-        const a = (i / 5) * Math.PI * 2;
-        const rock = mesh(new THREE.DodecahedronGeometry(0.22 + (i % 2) * 0.08, 0), shellMat);
-        rock.position.set(Math.sin(a) * 0.38, 0.95 + (i % 2) * 0.08, Math.cos(a) * 0.38 - 0.1);
-        rock.rotation.set(a, a * 2, 0);
-        this.body.add(rock);
-      }
-      const top = mesh(new THREE.DodecahedronGeometry(0.3, 0), shellMat);
-      top.position.set(0, 1.08, -0.15);
-      this.body.add(top);
-    }
+    // 模型依 cfg.model 選擇；目前第一層只有野豬
+    this.model = MODELS[cfg.model || 'boar'](cfg);
+    this.root = this.model.root;
+    this.body = this.model.body;
+    this.bodyY = this.body.position.y;
     this.root.scale.setScalar(cfg.scale);
     scene.add(this.root);
 
@@ -79,6 +58,8 @@ export class Slime {
     this.lastHurt = -99;
     this.root.visible = true;
     this.root.scale.setScalar(this.cfg.scale);
+    this.body.rotation.set(0, 0, 0);
+    this.body.position.y = this.bodyY;
   }
 
   get alive() {
@@ -109,22 +90,30 @@ export class Slime {
     const toward = Math.atan2(dx, dz);
     const a = this.cfg.attack;
 
-    let squash = 1 + Math.sin(game.time * 6 + this.spawn.x) * 0.04;
-    let hop = 0;
-    let warn = 0;
+    // 每幀的姿勢：gait 腿擺動速度、lean 前傾、headDown 低頭、eye 眼睛（0 平常、0.25 蓄力、1 閃紅光、-1 失神）
+    const pose = { gait: 0, stride: 0.5, lean: 0, headDown: 0, eye: 0, bob: 0 };
 
     switch (this.state) {
-      case 'dead':
-        this.root.scale.setScalar(this.cfg.scale * Math.max(0.001, 1 - this.stateTime * 4));
-        if (this.stateTime > 0.3) this.root.visible = false;
-        if (this.stateTime >= this.cfg.respawnTime) {
+      case 'dead': {
+        // 翻倒後縮小消失
+        const t = this.stateTime;
+        this.body.rotation.z = Math.min(1, t / 0.35) * (Math.PI / 2);
+        this.body.position.y = this.bodyY * (1 - Math.min(1, t / 0.35) * 0.5);
+        const shrink = t < 0.6 ? 1 : Math.max(0.001, 1 - (t - 0.6) * 4);
+        this.root.scale.setScalar(this.cfg.scale * shrink);
+        if (t > 0.85) this.root.visible = false;
+        if (t >= this.cfg.respawnTime) {
           this.reset();
-          game.effects.sparks(new THREE.Vector3(this.pos.x, 0.5, this.pos.z), '#9effc0', 14, 3);
+          game.effects.sparks(new THREE.Vector3(this.pos.x, 0.5, this.pos.z), '#fff2c8', 14, 3);
         }
-        return this.updateVisual(squash, hop, warn);
+        this.root.position.copy(this.pos);
+        return;
+      }
       case 'idle':
         if (!p.dead && dist < this.cfg.aggroRange && !game.safeZone.isSafe(p.pos)) this.setState('chase');
         else if (this.pos.distanceTo(this.spawn) > 3) this.setState('return');
+        // 原地嗅聞
+        pose.headDown = 0.15 + Math.sin(game.time * 1.5 + this.spawn.x) * 0.12;
         break;
       case 'return': {
         // 脫離追擊：走回出生點並回滿血
@@ -132,7 +121,7 @@ export class Slime {
         const hz = this.spawn.z - this.pos.z;
         const hd = Math.hypot(hx, hz);
         this.facing = angleLerp(this.facing, Math.atan2(hx, hz), 8 * dt);
-        hop = Math.sin(((game.time * 4) % 1) * Math.PI) * 0.25;
+        pose.gait = 10;
         this.pos.x += Math.sin(this.facing) * this.cfg.speed * 1.3 * dt;
         this.pos.z += Math.cos(this.facing) * this.cfg.speed * 1.3 * dt;
         if (hd < 0.8) {
@@ -142,7 +131,7 @@ export class Slime {
         break;
       }
       case 'chase': {
-        const leashed = this.pos.distanceTo(this.spawn) > WORLD.slimeLeash;
+        const leashed = this.pos.distanceTo(this.spawn) > WORLD.enemyLeash;
         if (p.dead || dist > this.cfg.aggroRange * 1.6 || game.safeZone.isSafe(p.pos) || leashed) {
           this.setState('return');
           break;
@@ -153,26 +142,33 @@ export class Slime {
           this.flashed = false;
           break;
         }
-        const ph = (game.time * 4 + this.spawn.z) % 1;
-        hop = Math.sin(ph * Math.PI) * 0.25;
         if (dist > 1.6) {
+          pose.gait = 12;
           this.pos.x += Math.sin(this.facing) * this.cfg.speed * dt;
           this.pos.z += Math.cos(this.facing) * this.cfg.speed * dt;
         }
         break;
       }
       case 'windup': {
+        // 蓄力：壓低身體、前腳刨地，命中前 flashLead 秒眼睛閃紅光
         const t = this.stateTime;
+        const k = Math.min(1, t / a.windup);
         if (t < a.windup - 0.25) this.facing = angleLerp(this.facing, toward, 10 * dt);
-        squash = 1 - Math.min(1, t / a.windup) * 0.35;
+        pose.lean = -0.12 * k;
+        pose.headDown = 0.35 * k;
+        pose.bob = -0.08 * k;
+        this.model.legs[0].rotation.x = Math.sin(t * 18) * 0.6 * k; // 刨地
+        if (Math.random() < dt * 8) game.effects.sparks(this.footWorld(), '#c9a77a', 2, 1.2);
         const lead = a.windup + 0.08 - t; // 預估命中前的時間
         if (lead <= a.flashLead) {
-          warn = 1;
+          pose.eye = 1;
           if (!this.flashed) {
             this.flashed = true;
-            game.effects.sparks(new THREE.Vector3(this.pos.x, 1.3, this.pos.z), '#ffd166', 6, 1.5);
+            const eyeWorld = new THREE.Vector3();
+            this.model.head.getWorldPosition(eyeWorld);
+            game.effects.sparks(eyeWorld, '#ff4040', 8, 1.6);
           }
-        } else warn = Math.min(1, t / a.windup) * 0.4;
+        } else pose.eye = 0.25;
         if (t >= a.windup) {
           this.lungeDir.set(Math.sin(this.facing), 0, Math.cos(this.facing));
           this.hasHit = false;
@@ -183,8 +179,11 @@ export class Slime {
       case 'lunge': {
         const k = 1 - this.stateTime / a.active;
         this.pos.addScaledVector(this.lungeDir, a.lungeSpeed * Math.max(0, k) * dt);
-        hop = Math.sin(Math.min(1, this.stateTime / a.active) * Math.PI) * 0.6;
-        squash = 1.15;
+        pose.gait = 22;
+        pose.stride = 0.8;
+        pose.lean = 0.12;
+        pose.headDown = 0.3;
+        pose.eye = 1;
         if (!this.hasHit && dist <= a.hitRadius + p.radius) {
           this.hasHit = true;
           game.combat.enemyAttackPlayer(this, { damage: a.damage, guardable: true, knock: 5 });
@@ -193,33 +192,69 @@ export class Slime {
         break;
       }
       case 'recover':
+        pose.headDown = -0.1;
         if (this.stateTime >= a.recover) {
           this.attackCd = this.cfg.attackCooldown[0] + Math.random() * (this.cfg.attackCooldown[1] - this.cfg.attackCooldown[0]);
           this.setState('chase');
         }
         break;
       case 'flinch':
-        squash = 0.85;
+        pose.lean = -0.2;
+        pose.headDown = -0.25;
         if (this.stateTime >= this.cfg.flinchTime) this.setState('chase');
         break;
       case 'stagger':
-        squash = 0.8 + Math.sin(this.stateTime * 20) * 0.05;
+        pose.headDown = 0.4;
+        pose.eye = -1;
+        pose.bob = -0.1;
         if (this.stateTime >= this.cfg.staggerTime) this.setState('chase');
         break;
     }
-    this.updateVisual(squash, hop, warn);
+    this.updateVisual(pose, game.time, dt);
   }
 
-  updateVisual(squash, hop, warn) {
-    this.body.scale.set(1 + (1 - squash) * 0.6, squash, 1 + (1 - squash) * 0.6);
-    this.body.position.y = hop;
-    if (this.state === 'stagger') this.body.rotation.z = Math.sin(this.stateTime * 12) * 0.25;
+  /** 前腳附近的世界座標（刨地揚塵用） */
+  footWorld() {
+    const v = new THREE.Vector3(0, 0.05, 0.6 * this.cfg.scale);
+    v.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.facing);
+    return v.add(this.pos);
+  }
+
+  updateVisual(pose, time, dt) {
+    const m = this.model;
+    this.walkPhase = (this.walkPhase || 0) + pose.gait * dt;
+    const sw = pose.gait > 0 ? Math.sin(this.walkPhase) * pose.stride : 0;
+    // 對角線兩兩一組擺動（左前＋右後、右前＋左後）
+    const legTargets = [sw, -sw, -sw, sw];
+    m.legs.forEach((leg, i) => {
+      if (this.state === 'windup' && i === 0) return;
+      leg.rotation.x += (legTargets[i] - leg.rotation.x) * Math.min(1, 20 * dt);
+    });
+    const step = pose.gait > 0 ? Math.abs(Math.cos(this.walkPhase)) * 0.05 : Math.sin(time * 2 + this.spawn.x) * 0.012;
+    this.body.position.y = this.bodyY + step + pose.bob;
+    this.body.rotation.x += (pose.lean - this.body.rotation.x) * Math.min(1, 12 * dt);
+    m.head.rotation.x += (pose.headDown - m.head.rotation.x) * Math.min(1, 12 * dt);
+    if (this.state === 'stagger') this.body.rotation.z = Math.sin(this.stateTime * 12) * 0.18;
     else this.body.rotation.z *= 0.8;
-    this.mat.color.copy(this.baseColor).lerp(WARN_COLOR, warn);
-    if (this.hitFlash > 0) this.mat.emissive.setRGB(0.9, 0.9, 0.9);
-    else if (warn >= 1) this.mat.emissive.setRGB(0.55, 0.3, 0);
-    else if (this.state === 'stagger') this.mat.emissive.setRGB(0.15, 0.15, 0.4);
-    else this.mat.emissive.setRGB(0, 0, 0);
+    if (m.tail) m.tail.rotation.z = Math.sin(time * 9 + this.spawn.z) * 0.4;
+
+    // 眼睛：攻擊預告一律閃紅光（與 BOSS 相同）
+    if (pose.eye === 1) {
+      const pulse = 0.7 + Math.sin(time * 40) * 0.3;
+      m.eyeMat.color.set('#ff2020');
+      m.glowMat.opacity = 0.9 * pulse;
+      m.glows.forEach((g) => g.scale.setScalar(1 + pulse * 0.4));
+    } else if (pose.eye === -1) {
+      m.eyeMat.color.set('#6a5a5a');
+      m.glowMat.opacity = 0;
+    } else {
+      m.eyeMat.color.set(pose.eye > 0 ? '#a02020' : '#2a1612');
+      m.glowMat.opacity = pose.eye * 0.4;
+      m.glows.forEach((g) => g.scale.setScalar(1));
+    }
+    // 受擊白閃（不是攻擊預告）
+    const flash = this.hitFlash > 0 ? 0.8 : 0;
+    for (const mat of m.mats) mat.emissive.setRGB(flash, flash, flash);
     this.root.position.copy(this.pos);
     this.root.rotation.y = this.facing;
   }
@@ -249,7 +284,7 @@ export class Slime {
     if (this.hp <= 0) {
       this.hp = 0;
       this.setState('dead');
-      game.effects.sparks(new THREE.Vector3(this.pos.x, 0.6, this.pos.z), '#7ff0a6', 30, 5);
+      game.effects.sparks(new THREE.Vector3(this.pos.x, 0.6, this.pos.z), '#f3dcc0', 30, 5);
       game.events.emit('enemyKilled', this);
     } else if (this.state !== 'stagger') {
       this.setState('flinch');

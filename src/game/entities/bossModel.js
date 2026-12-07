@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { toon, mesh } from '../world/materials.js';
+import { toon, mesh, addOutline } from '../world/materials.js';
 
 /** 髖關節高度：身體旋轉的支點 */
 export const HIP = 1.5;
@@ -69,6 +69,7 @@ export function buildGolem() {
     body.add(pivot);
     arms.push(pivot);
   }
+  addOutline(root, 0.035);
   // arms[0] 在 -X，也就是守衛的右手
   return { root, body, head, legs, armR: arms[0], armL: arms[1], eyeMat, glowMat, glows, core, mats };
 }

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { BOSS } from '../../data/config.js';
 import { RARITY, MATERIALS, rollItem, makeUnique } from '../../data/items.js';
+import { weaponLookOf } from '../../data/weaponLooks.js';
+import { setWeaponLook } from '../entities/playerModel.js';
 import { LEVEL } from '../../data/progression.js';
 
 /**
@@ -37,7 +39,7 @@ export class ProgressionSystem {
       g.loot.spawn(e.pos, rollItem(cfg.level));
     }
 
-    // BOSS：首殺掉落固定詞條武器，之後掉落稀有以上的隨機裝備
+    // BOSS：首殺掉落固定詞條武器，之後掉落精良（rare）以上的隨機裝備
     if (e.isBoss) {
       const first = !this.char.flags.bossDefeated;
       this.char.flags.bossDefeated = true;
@@ -74,7 +76,7 @@ export class ProgressionSystem {
     const g = this.game;
     if (!this.char.addItem(item)) return false;
     const r = RARITY[item.rarity];
-    g.effects.toast(`獲得【${r.name}】${item.name}`, r.color);
+    g.effects.toast(`獲得【${r.name}】${item.name}`, r.color, r.rainbow);
     g.audio.heal();
     g.events.emit('progress');
     return true;
@@ -85,7 +87,7 @@ export class ProgressionSystem {
     if (!this.pickUpItem(item)) this.game.loot.spawn(this.game.player.pos, item);
   }
 
-  /** 重新計算能力值並套用到玩家（血量上限、劍身光色） */
+  /** 重新計算能力值並套用到玩家（血量上限、手上武器外觀） */
   applyStats() {
     const p = this.game.player;
     this.char.recalc();
@@ -93,9 +95,8 @@ export class ProgressionSystem {
     p.stats = s;
     p.hp = Math.min(p.hp, s.hp);
     p.stamina = Math.min(p.stamina, s.stamina);
-    const w = this.char.equipment.weapon;
-    p.model.bladeMat.emissive.set(w ? RARITY[w.rarity].color : '#3f74c9');
-    p.model.bladeMat.emissiveIntensity = w && w.rarity !== 'common' ? 0.45 : 0.25;
+    // 手上武器換成裝備的外觀（沒有特效，只換造型）
+    setWeaponLook(p.model, weaponLookOf(this.char.equipment.weapon));
   }
 
   // ---------- 角色面板操作（UI 呼叫） ----------
@@ -125,6 +126,8 @@ export class ProgressionSystem {
   }
 
   discard(uid) {
+    const item = this.char.inventory.find((i) => i.uid === uid);
+    if (item && RARITY[item.rarity]?.rainbow) return; // 神話武器不能丟棄
     if (this.char.discard(uid)) this.changed();
   }
 

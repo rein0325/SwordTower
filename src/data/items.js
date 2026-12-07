@@ -1,15 +1,27 @@
+import { rollWeaponLook } from './weaponLooks.js';
+
 // 裝備與材料資料
 // 規則（企畫書 9.2）：任務、寶箱、BOSS 給固定詞條；野外怪物與玩家製作為隨機詞條。
-// 傳說（legendary）掉落權重為 0：只能由玩家鍛造取得。
+// 稀有度七級：普通(白) → 優秀(綠) → 精良(藍) → 極品(黃) → 史詩(紫) → 傳說(紅) → 神話(彩虹變色)
+// 傳說的掉落權重為 0：只能由玩家鍛造取得（企畫書 9.2），玩家鍛造的上限就是傳說。
+// 神話：全遊戲只有 14 把固定的神話武器（之後在 UNIQUE_ITEMS 逐一設計），不會隨機掉落，也鍛造不出來。
+// rainbow: true 的稀有度在介面上會循環變色（index.css › .rainbow-text / .rainbow-border），color 只是備用色。
 
 export const RARITY = {
-  common: { name: '普通', color: '#d8dde6', mult: 1, affixes: 0, weight: 55 },
-  uncommon: { name: '精良', color: '#6fe07a', mult: 1.15, affixes: 1, weight: 30 },
-  rare: { name: '稀有', color: '#5fb0ff', mult: 1.3, affixes: 2, weight: 12 },
-  epic: { name: '史詩', color: '#c77dff', mult: 1.5, affixes: 3, weight: 3 },
-  legendary: { name: '傳說', color: '#ffb547', mult: 1.75, affixes: 4, weight: 0 },
+  common: { name: '普通', color: '#e8ecf2', mult: 1, affixes: 0, weight: 52 },
+  uncommon: { name: '優秀', color: '#6fe07a', mult: 1.12, affixes: 1, weight: 30 },
+  rare: { name: '精良', color: '#5fb0ff', mult: 1.25, affixes: 2, weight: 12 },
+  superior: { name: '極品', color: '#ffd84d', mult: 1.4, affixes: 3, weight: 4.5 },
+  epic: { name: '史詩', color: '#c77dff', mult: 1.55, affixes: 3, weight: 1.5 },
+  legendary: { name: '傳說', color: '#ff5a4d', mult: 1.75, affixes: 4, weight: 0 },
+  mythic: { name: '神話', color: '#ff7ad9', mult: 2, affixes: 5, weight: 0, rainbow: true },
 };
-export const RARITY_ORDER = ['common', 'uncommon', 'rare', 'epic', 'legendary'];
+export const RARITY_ORDER = ['common', 'uncommon', 'rare', 'superior', 'epic', 'legendary', 'mythic'];
+
+/** 介面用：彩虹稀有度要加的 class（kind：'text' 或 'border'） */
+export function rarityClass(rarity, kind = 'text') {
+  return RARITY[rarity]?.rainbow ? `rainbow-${kind}` : '';
+}
 
 export const SLOT_NAMES = { weapon: '武器', armor: '防具', accessory: '飾品' };
 
@@ -66,13 +78,13 @@ export const UNIQUE_ITEMS = {
   starter_sword: { name: '練習用單手劍', slot: 'weapon', rarity: 'common', stats: { atk: 3 }, desc: '營地借給新手冒險者的劍。' },
   guide_coat: { name: '嚮導的旅行外套', slot: 'armor', rarity: 'rare', stats: { def: 9, hp: 30, stamina: 10 }, desc: '嚮導艾琳年輕時穿過的外套，口袋裡還有一張舊地圖。' },
   wind_charm: { name: '疾風護符', slot: 'accessory', rarity: 'rare', stats: { aspd: 0.1, crit: 0.04 }, desc: '掛在身上時，揮劍好像變輕了。' },
-  moss_blade: { name: '苔岩之刃', slot: 'weapon', rarity: 'epic', stats: { atk: 24, crit: 0.06, critDmg: 0.3 }, desc: '以守衛核心碎片製成的劍，劍身帶著淡淡的綠光。' },
+  moss_blade: { name: '苔岩之刃', slot: 'weapon', rarity: 'epic', stats: { atk: 24, crit: 0.06, critDmg: 0.3 }, desc: '以守衛核心碎片製成的劍，劍身是帶著苔紋的翠綠岩石。' },
 };
 
 export const MATERIALS = {
   // 怪物掉落
-  gel: { name: '史萊姆凝膠', color: '#7ff0a6', desc: '有彈性的凝膠，製藥與鍛造都用得到。' },
-  shard: { name: '岩殼碎片', color: '#d8c39a', desc: '堅硬的殼片，可以用來鍛造胸甲。' },
+  tallow: { name: '野豬獸脂', color: '#f0d9a8', desc: '熬過的野豬油脂，是藥膏的基底，也能保養護甲皮革。' },
+  shard: { name: '岩甲碎片', color: '#d8c39a', desc: '從岩甲野豬背上剝落的硬甲，可以用來鍛造胸甲。' },
   // 採集
   herb: { name: '藥草', color: '#8fdc6a', desc: '常見的藥草，製藥和料理的基本材料。' },
   berry: { name: '野莓', color: '#ff7fa8', desc: '酸甜的野莓，可以做成派。' },
@@ -90,7 +102,9 @@ const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(
 
 export function makeUnique(id) {
   const u = UNIQUE_ITEMS[id];
-  return { uid: uid(), key: id, name: u.name, slot: u.slot, rarity: u.rarity, stats: { ...u.stats }, desc: u.desc, fixed: true };
+  const item = { uid: uid(), key: id, name: u.name, slot: u.slot, rarity: u.rarity, stats: { ...u.stats }, desc: u.desc, fixed: true };
+  if (u.slot === 'weapon') item.look = rollWeaponLook(id, u.rarity);
+  return item;
 }
 
 /** weights：{ 稀有度: 權重 }，沒給就用 RARITY 的掉落權重 */
@@ -118,7 +132,10 @@ function buildRandomItem(key, base, rarity, quality = 1) {
     const a = pool.splice(Math.floor(Math.random() * pool.length), 1)[0];
     stats[a.stat] = roundStat(a.stat, (a.min + Math.random() * (a.max - a.min)) * quality);
   }
-  return { uid: uid(), key, name: base.name, slot: base.slot, rarity, stats, fixed: false };
+  const item = { uid: uid(), key, name: base.name, slot: base.slot, rarity, stats, fixed: false };
+  // 武器在誕生時就決定外觀（data/weaponLooks.js），之後跟著存檔
+  if (base.slot === 'weapon') item.look = rollWeaponLook(key, rarity);
+  return item;
 }
 
 /** 依怪物等級產生一件隨機詞條裝備 */
@@ -128,13 +145,14 @@ export function rollItem(level, minRarity) {
   return buildRandomItem(base.id, base, pickRarity(minRarity));
 }
 
-/** 鍛造熟練度對應的稀有度權重：等級越高，好東西越多；Lv 6 起有機會出傳說 */
+/** 鍛造熟練度（最高 Lv 10）對應的稀有度權重：等級越高，好東西越多；Lv 6 起有機會出傳說（鍛造上限） */
 export function craftRarityWeights(lv) {
   return {
     common: Math.max(5, 50 - lv * 5),
     uncommon: 32,
     rare: 10 + lv * 3,
-    epic: 2 + lv * 1.5,
+    superior: 3 + lv * 2,
+    epic: 1 + lv * 1.2,
     legendary: lv >= 6 ? (lv - 5) * 1.5 : 0,
   };
 }

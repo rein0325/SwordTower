@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildPlayerModel } from './playerModel.js';
+import { buildPlayerModel, updateBlink } from './playerModel.js';
 import { angleLerp } from '../utils/math.js';
 
 /** 營地 NPC：固定站位，玩家靠近時轉頭面向玩家 */
@@ -35,6 +35,7 @@ export class Npc {
     m.rightArm.rotation.x = 0.05;
     m.rightArm.rotation.z = -0.1;
     m.leftArm.rotation.z = 0.12;
+    updateBlink(m, this.t, this.pos.x);
   }
 
   /** mark: '!' 有新任務、'?' 可回報、'' 無 */

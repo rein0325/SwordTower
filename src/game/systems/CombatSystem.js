@@ -5,7 +5,7 @@ const _v = new THREE.Vector3();
 
 /**
  * 戰鬥判定：玩家攻擊命中、傷害計算、敵人攻擊玩家（格檔／完美格檔／閃避／破防）。
- * 只負責「判定與結果」，動作本身在 Player / Slime / Boss。
+ * 只負責「判定與結果」，動作本身在 Player / Enemy / Boss。
  */
 export class CombatSystem {
   constructor(game) {

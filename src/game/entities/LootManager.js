@@ -38,6 +38,12 @@ export class LootManager {
       d.core.rotation.y += realDt * 2.5;
       d.core.position.y = 0.6 + Math.sin(d.t * 3) * 0.12;
       d.beam.material.opacity = 0.25 + Math.sin(d.t * 4) * 0.08;
+      if (RARITY[d.item.rarity]?.rainbow) {
+        // 神話：光柱與核心循環變色
+        const hue = (d.t * 0.25) % 1;
+        d.beam.material.color.setHSL(hue, 0.9, 0.6);
+        d.core.material.color.setHSL(hue, 0.9, 0.65);
+      }
       if (d.age < 0.5 || p.dead) continue;
       const dist = Math.hypot(p.pos.x - d.g.position.x, p.pos.z - d.g.position.z);
       if (dist > 1.3) continue;

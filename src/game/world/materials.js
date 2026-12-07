@@ -1,20 +1,61 @@
 import * as THREE from 'three';
 
-let gradient;
-function getGradient() {
-  if (!gradient) {
-    const data = new Uint8Array([80, 165, 255]);
-    gradient = new THREE.DataTexture(data, 3, 1, THREE.RedFormat);
-    gradient.minFilter = THREE.NearestFilter;
-    gradient.magFilter = THREE.NearestFilter;
-    gradient.needsUpdate = true;
+const gradients = {};
+function getGradient(steps) {
+  const key = steps.join(',');
+  if (!gradients[key]) {
+    const tex = new THREE.DataTexture(new Uint8Array(steps), steps.length, 1, THREE.RedFormat);
+    tex.minFilter = THREE.NearestFilter;
+    tex.magFilter = THREE.NearestFilter;
+    tex.needsUpdate = true;
+    gradients[key] = tex;
   }
-  return gradient;
+  return gradients[key];
 }
 
 /** 卡通三階光影材質 */
 export function toon(color, extra = {}) {
-  return new THREE.MeshToonMaterial({ color, gradientMap: getGradient(), ...extra });
+  return new THREE.MeshToonMaterial({ color, gradientMap: getGradient([80, 165, 255]), ...extra });
+}
+
+/** 皮膚用：陰影很淡，避免臉上出現鋸齒狀的明暗交界（動漫的臉通常幾乎不打陰影） */
+export function skinToon(color, extra = {}) {
+  return new THREE.MeshToonMaterial({ color, gradientMap: getGradient([205, 245, 255]), ...extra });
+}
+
+const outlineMats = new Map();
+function outlineMat(color) {
+  if (!outlineMats.has(color)) outlineMats.set(color, new THREE.MeshBasicMaterial({ color, side: THREE.BackSide }));
+  return outlineMats.get(color);
+}
+
+/**
+ * 動漫描邊（反轉外殼法）：替模型裡每個不透明的卡通材質網格加一層略大、只畫背面的深色外殼。
+ * 依幾何體大小換算縮放，讓粗細在不同零件上都接近 thickness。
+ * 之後才加上的網格不會自動描邊，要再呼叫一次。
+ */
+export function addOutline(root, thickness = 0.018, color = '#1c1620') {
+  const targets = [];
+  root.traverse((o) => {
+    if (o.isMesh && !o.userData.outline && !o.userData.noOutline && o.material?.isMeshToonMaterial && !o.material.transparent) targets.push(o);
+  });
+  const size = new THREE.Vector3();
+  const center = new THREE.Vector3();
+  for (const m of targets) {
+    if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+    m.geometry.boundingBox.getSize(size);
+    m.geometry.boundingBox.getCenter(center);
+    const hull = new THREE.Mesh(m.geometry, outlineMat(color));
+    hull.userData.outline = true;
+    hull.castShadow = false;
+    hull.raycast = () => {};
+    const s = (v) => (v > 1e-4 ? (v + thickness * 2) / v : 1);
+    hull.scale.set(s(size.x), s(size.y), s(size.z));
+    // 以幾何中心為縮放中心，偏心的幾何體也不會歪掉
+    hull.position.copy(center).multiply(new THREE.Vector3(1 - hull.scale.x, 1 - hull.scale.y, 1 - hull.scale.z));
+    m.add(hull);
+  }
+  return root;
 }
 
 export function mesh(geo, mat, { cast = true, receive = false } = {}) {

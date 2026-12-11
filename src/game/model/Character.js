@@ -20,7 +20,7 @@ export class Character {
     this.materials = {};
     this.potionsMax = START_POTIONS;
     this.consumables = {};
-    this.quickItem = null; // 快捷鍵 E 使用的消耗品 id
+    this.quickItem = null; // 快捷欄 Q 的消耗品 id；null 代表回復藥水
     this.skills = freshSkills();
     this.flags = {};
     this.recalc();

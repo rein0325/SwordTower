@@ -2,21 +2,23 @@ import * as THREE from 'three';
 import { toon, mesh, seeded } from './materials.js';
 import { WORLD } from '../../data/config.js';
 import { buildCamp } from './camp.js';
+import { buildSky } from './sky.js';
+import { terrainMaterial, buildGrass, buildFlowers } from './terrain.js';
+import { buildCanopies } from './foliage.js';
 
 const nearGatherNode = (x, z) => WORLD.gatherNodes.some(([type, [gx, , gz]]) => Math.hypot(x - gx, z - gz) < (type === 'pond' ? 7 : 2.5));
 
-/** 建立第一層「試煉之野」：草地、樹、岩石、BOSS 石柱廣場與遠方高塔 */
+/** 建立第一層「試煉之野」：天空、地面與草地、樹、岩石、BOSS 石柱廣場與遠方高塔 */
 export function buildWorld(scene) {
   const obstacles = []; // { x, z, r }
   const rand = seeded(7);
 
-  scene.background = new THREE.Color('#9ed2f5');
-  scene.fog = new THREE.Fog('#c4e4f7', 45, 230);
+  buildSky(scene, rand);
 
-  const hemi = new THREE.HemisphereLight('#dff3ff', '#6d8a4a', 1.35);
+  const hemi = new THREE.HemisphereLight('#d4ebff', '#6f8a4a', 1.35);
   scene.add(hemi);
 
-  const sun = new THREE.DirectionalLight('#fff4dd', 2.2);
+  const sun = new THREE.DirectionalLight('#fff0d4', 2.2);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   const s = 26;
@@ -25,34 +27,13 @@ export function buildWorld(scene) {
   sun.shadow.normalBias = 0.03;
   scene.add(sun, sun.target);
 
-  // 地面
-  const ground = mesh(new THREE.CircleGeometry(260, 64), toon('#86c45f'), { cast: false, receive: true });
+  // 地面：草色深淺、乾草、土路、廣場石板都在同一個 shader 裡依座標算出來（world/terrain.js）
+  const ground = mesh(new THREE.CircleGeometry(260, 64), terrainMaterial(), { cast: false, receive: true });
   ground.rotation.x = -Math.PI / 2;
   scene.add(ground);
 
-  // 草地上的深淺色塊，增加層次
-  const patchMat = toon('#74b453');
-  for (let i = 0; i < 40; i++) {
-    const r = 2 + rand() * 5;
-    const p = mesh(new THREE.CircleGeometry(r, 18), patchMat, { cast: false, receive: true });
-    p.rotation.x = -Math.PI / 2;
-    p.position.set((rand() - 0.5) * 110, 0.01, (rand() - 0.5) * 110 - 8);
-    scene.add(p);
-  }
-
-  // 通往 BOSS 的土路
-  const pathMat = toon('#cdb98a');
-  const path = mesh(new THREE.PlaneGeometry(4.5, 42), pathMat, { cast: false, receive: true });
-  path.rotation.x = -Math.PI / 2;
-  path.position.set(0, 0.02, 5);
-  scene.add(path);
-
-  // BOSS 廣場
+  // BOSS 廣場的符文圈
   const [bx, , bz] = WORLD.bossSpawn;
-  const arena = mesh(new THREE.CircleGeometry(15, 48), toon('#bfae86'), { cast: false, receive: true });
-  arena.rotation.x = -Math.PI / 2;
-  arena.position.set(bx, 0.025, bz);
-  scene.add(arena);
   const rune = mesh(new THREE.RingGeometry(9.6, 10.2, 64), new THREE.MeshBasicMaterial({ color: '#9fe0ff', transparent: true, opacity: 0.45 }), { cast: false });
   rune.rotation.x = -Math.PI / 2;
   rune.position.set(bx, 0.03, bz);
@@ -80,7 +61,7 @@ export function buildWorld(scene) {
 
   // 樹木
   const trunkMat = toon('#8a5a36');
-  const leafMats = [toon('#4f9a45'), toon('#5fae4b'), toon('#3f8a46')];
+  const blobs = []; // 樹冠球，最後一起交給 buildCanopies
   const [cx, cz] = WORLD.center;
   let placed = 0;
   for (let i = 0; i < 400 && placed < 70; i++) {
@@ -96,17 +77,18 @@ export function buildWorld(scene) {
     const tree = new THREE.Group();
     const trunk = mesh(new THREE.CylinderGeometry(0.22 * sc, 0.32 * sc, 2.2 * sc, 7), trunkMat);
     trunk.position.y = 1.1 * sc;
-    const leaf = mesh(new THREE.IcosahedronGeometry(1.5 * sc, 0), leafMats[i % 3]);
-    leaf.position.y = 2.9 * sc;
-    const leaf2 = mesh(new THREE.IcosahedronGeometry(1.05 * sc, 0), leafMats[(i + 1) % 3]);
-    leaf2.position.set(0.3 * sc, 3.9 * sc, 0.1 * sc);
-    tree.add(trunk, leaf, leaf2);
+    tree.add(trunk);
     tree.position.set(x, 0, z);
     tree.rotation.y = rand() * Math.PI;
+    const ox = 0.3 * sc * Math.cos(tree.rotation.y);
+    const oz = -0.3 * sc * Math.sin(tree.rotation.y);
+    blobs.push({ x, y: 2.9 * sc, z, r: 1.55 * sc }, { x: x + ox, y: 3.9 * sc, z: z + oz, r: 1.1 * sc });
     scene.add(tree);
     if (d < WORLD.boundsRadius + 2) obstacles.push({ x, z, r: 0.45 * sc });
     placed++;
   }
+
+  buildCanopies(scene, blobs, rand);
 
   // 岩石
   const rockMat = toon('#9a978f');
@@ -128,8 +110,9 @@ export function buildWorld(scene) {
 
   // 遠方的高塔
   const tower = new THREE.Group();
-  const towerMat = toon('#e9e4f2');
-  const ringMat = toon('#b7c6e6');
+  // 高塔在霧的範圍外，不吃霧，才會一直看得到
+  const towerMat = toon('#e9e4f2', { fog: false });
+  const ringMat = toon('#b7c6e6', { fog: false });
   const body = mesh(new THREE.CylinderGeometry(9, 15, 320, 24), towerMat, { cast: false });
   body.position.y = 160;
   tower.add(body);
@@ -143,25 +126,11 @@ export function buildWorld(scene) {
   tower.position.set(25, 0, -190);
   scene.add(tower);
 
-  // 雲
-  const cloudMat = new THREE.MeshBasicMaterial({ color: '#ffffff', fog: false, transparent: true, opacity: 0.9 });
-  for (let i = 0; i < 14; i++) {
-    const cloud = new THREE.Group();
-    const n = 3 + Math.floor(rand() * 3);
-    for (let j = 0; j < n; j++) {
-      const puff = new THREE.Mesh(new THREE.SphereGeometry(4 + rand() * 4, 10, 8), cloudMat);
-      puff.position.set(j * 5 - n * 2.5, rand() * 2, rand() * 3);
-      puff.scale.y = 0.55;
-      cloud.add(puff);
-    }
-    const a = rand() * Math.PI * 2;
-    const dist = 120 + rand() * 80;
-    cloud.position.set(Math.sin(a) * dist, 55 + rand() * 30, Math.cos(a) * dist);
-    cloud.lookAt(0, cloud.position.y, 0);
-    scene.add(cloud);
-  }
+  // 草叢裡的小花；草地本身跟著玩家（buildGrass）
+  buildFlowers(scene, rand);
+  const grass = buildGrass(scene);
 
   const fire = buildCamp(scene, obstacles);
 
-  return { sun, obstacles, fire };
+  return { sun, obstacles, fire, grass };
 }

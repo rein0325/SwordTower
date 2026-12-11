@@ -11,6 +11,9 @@ export class Effects {
     this.particles = [];
     this.rings = [];
     this.numbers = [];
+    this.sprites = []; // 命中閃光、煙塵（面向鏡頭的貼圖）
+    this.starTex = makeTexture(drawStar);
+    this.puffTex = makeTexture(drawPuff);
     this.sparkGeo = new THREE.BoxGeometry(0.09, 0.09, 0.09);
     this.matCache = new Map();
 
@@ -66,6 +69,31 @@ export class Effects {
     }
   }
 
+  /** 命中瞬間的十字閃光；crit 時更大、帶黃色 */
+  impact(pos, crit = false) {
+    const mat = new THREE.SpriteMaterial({ map: this.starTex, color: crit ? '#ffe680' : '#ffffff', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false });
+    mat.rotation = Math.random() * 0.6 - 0.3;
+    const s = new THREE.Sprite(mat);
+    s.position.copy(pos);
+    this.scene.add(s);
+    const size = crit ? 2.2 : 1.4;
+    this.sprites.push({ s, life: 0.16, max: 0.16, from: size * 0.4, to: size, rise: 0, fade: 1 });
+  }
+
+  /** 地面煙塵：擊退、刨地、落地用 */
+  dust(pos, count = 5, color = '#d8c8a4') {
+    for (let i = 0; i < count; i++) {
+      const mat = new THREE.SpriteMaterial({ map: this.puffTex, color, transparent: true, depthWrite: false, opacity: 0.75 });
+      const s = new THREE.Sprite(mat);
+      const a = Math.random() * Math.PI * 2;
+      const r = Math.random() * 0.5;
+      s.position.set(pos.x + Math.cos(a) * r, 0.25 + Math.random() * 0.2, pos.z + Math.sin(a) * r);
+      this.scene.add(s);
+      const life = 0.5 + Math.random() * 0.35;
+      this.sprites.push({ s, life, max: life, from: 0.4, to: 1.1 + Math.random() * 0.6, rise: 0.6, fade: 0.75 });
+    }
+  }
+
   ring(pos, color, radius, life = 0.35) {
     const m = new THREE.Mesh(
       new THREE.RingGeometry(0.85, 1, 48),
@@ -89,6 +117,12 @@ export class Effects {
     const el = document.createElement('div');
     el.className = `dmg dmg-${kind}`;
     el.textContent = text;
+    if (kind === 'crit') {
+      const tag = document.createElement('span');
+      tag.className = 'dmg-tag';
+      tag.textContent = '爆擊!';
+      el.appendChild(tag);
+    }
     this.overlay.appendChild(el);
     this.numbers.push({ el, pos: pos.clone(), life: 0.9, max: 0.9, dx: (Math.random() - 0.5) * 30 });
   }
@@ -137,6 +171,19 @@ export class Effects {
         this.rings.splice(i, 1);
       }
     }
+    for (let i = this.sprites.length - 1; i >= 0; i--) {
+      const p = this.sprites[i];
+      p.life -= realDt; // 用真實時間：頓幀時閃光照樣播
+      const k = 1 - Math.max(0, p.life) / p.max;
+      p.s.scale.setScalar(p.from + (p.to - p.from) * Math.sqrt(k));
+      p.s.position.y += p.rise * realDt;
+      p.s.material.opacity = p.fade * (1 - k);
+      if (p.life <= 0) {
+        this.scene.remove(p.s);
+        p.s.material.dispose();
+        this.sprites.splice(i, 1);
+      }
+    }
     for (let i = this.numbers.length - 1; i >= 0; i--) {
       const n = this.numbers[i];
       n.life -= realDt;
@@ -165,6 +212,11 @@ export class Effects {
     for (const p of this.particles) this.scene.remove(p.m);
     for (const r of this.rings) this.scene.remove(r.m);
     for (const n of this.numbers) n.el.remove();
+    for (const p of this.sprites) {
+      this.scene.remove(p.s);
+      p.s.material.dispose();
+    }
+    this.sprites = [];
     this.particles = [];
     this.rings = [];
     this.numbers = [];
@@ -173,4 +225,44 @@ export class Effects {
     this.bannerLife = 0;
     this.bannerEl.classList.remove('show');
   }
+}
+
+/** 用 2D canvas 畫一張 64×64 的小貼圖 */
+function makeTexture(draw) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  draw(c.getContext('2d'));
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/** 四角星：細長十字＋短斜十字 */
+function drawStar(ctx) {
+  ctx.translate(32, 32);
+  ctx.fillStyle = '#ffffff';
+  const star = (long, wide) => {
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const r = i % 2 === 0 ? long : wide;
+      const a = (i * Math.PI) / 4;
+      ctx.lineTo(Math.sin(a) * r, -Math.cos(a) * r);
+    }
+    ctx.closePath();
+    ctx.fill();
+  };
+  star(31, 5);
+  ctx.globalAlpha = 0.6;
+  ctx.rotate(Math.PI / 4);
+  star(16, 4);
+}
+
+/** 柔邊圓形煙塵 */
+function drawPuff(ctx) {
+  const g = ctx.createRadialGradient(32, 32, 4, 32, 32, 30);
+  g.addColorStop(0, '#ffffffcc');
+  g.addColorStop(0.6, '#ffffff66');
+  g.addColorStop(1, '#ffffff00');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
 }

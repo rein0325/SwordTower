@@ -8,7 +8,7 @@ const randInt = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 /**
  * 採集類生活技能：採集（藥草叢）、挖礦（礦脈）、釣魚（池塘）。
  * - 採集／挖礦：站著讀條，時間到就收穫；移動、攻擊、翻滾或被打都會中斷
- * - 釣魚：拋竿後等待上鉤，「！」出現時在時限內按 F 收竿；太早按會把魚嚇跑
+ * - 釣魚：拋竿後等待上鉤，「！」出現時在時限內按 E 收竿；太早按會把魚嚇跑
  * 玩家在進行時處於 'work' 狀態（Player.workKind = 熟練度 id，動畫依此切換）。
  * 收穫的材料進 game.char.materials，熟練度交給 ProficiencySystem。
  */
@@ -37,9 +37,7 @@ export class GatheringSystem {
     const on = a?.kind === 'fishing';
     this.line.visible = this.bobber.visible = on;
     if (!on) return;
-    const m = this.game.player.model;
-    m.root.updateMatrixWorld(true);
-    const tip = m.rodTip.getWorldPosition(new THREE.Vector3());
+    const tip = this.game.player.rodTipWorld(new THREE.Vector3(), this.game);
     const b = this.bobberPos(a);
     const t = performance.now() / 1000;
     b.y = a.phase === 'bite' ? -0.06 + Math.sin(t * 40) * 0.04 : 0.07 + Math.sin(t * 3) * 0.02;
@@ -59,7 +57,7 @@ export class GatheringSystem {
     this.nodes.forEach((n) => n.reset());
   }
 
-  /** InteractionSystem 在玩家按 F 時呼叫 */
+  /** InteractionSystem 在玩家按 E 時呼叫 */
   start(node) {
     const g = this.game;
     const p = g.player;
@@ -123,7 +121,7 @@ export class GatheringSystem {
 
   updateFishing(a) {
     const g = this.game;
-    const pressed = g.input.consume('KeyF');
+    const pressed = g.input.consume('KeyE');
     if (a.phase === 'wait') {
       if (pressed) return this.fail('太早收竿了，魚被嚇跑了……');
       if (a.t >= a.waitTime) {
@@ -197,7 +195,7 @@ export class GatheringSystem {
     const a = this.active;
     if (!a) return null;
     const verb = a.node.cfg.verb;
-    if (a.kind === 'fishing') return { kind: a.kind, phase: a.phase, label: a.phase === 'bite' ? '上鉤了！按 F 收竿' : '等待魚上鉤……', progress: a.phase === 'bite' ? 1 - a.t / a.window : null };
+    if (a.kind === 'fishing') return { kind: a.kind, phase: a.phase, label: a.phase === 'bite' ? '上鉤了！按 E 收竿' : '等待魚上鉤……', progress: a.phase === 'bite' ? 1 - a.t / a.window : null };
     return { kind: a.kind, phase: 'work', label: `${verb}中……`, progress: Math.min(1, a.t / a.time) };
   }
 }

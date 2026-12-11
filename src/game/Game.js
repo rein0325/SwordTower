@@ -8,6 +8,7 @@ import { buildWorld } from './world/world.js';
 import { Effects } from './fx/Effects.js';
 import { ItemIcons } from './fx/ItemIcons.js';
 import { Sfx } from './fx/audio.js';
+import { PostFX } from './fx/PostFX.js';
 
 import { Player } from './entities/Player.js';
 import { Enemy } from './entities/Enemy.js';
@@ -64,6 +65,8 @@ export class Game {
 
     // 場景物件
     this.player = new Player(this.scene);
+    this.player.loadVrmModel(); // 有 public/models/player.vrm 就換成 VRM 人物（第一人稱下不顯示身體）
+    this.post = new PostFX(this.renderer, this.scene, this.threeCamera, this.player.view); // 後製＋第一人稱手臂
     this.fieldEnemies = WORLD.enemies.map(([type, pos]) => new Enemy(this.scene, type, pos, this));
     this.boss = new Boss(this.scene, WORLD.bossSpawn);
     this.enemies = [...this.fieldEnemies, this.boss];
@@ -142,7 +145,7 @@ export class Game {
     this.saves.save();
     this.enterPlay();
     this.effects.banner('第一層 試煉之野', 'boss', 2);
-    this.effects.toast('先和營地的嚮導艾琳說話吧（靠近按 F）', '#ffe27a');
+    this.effects.toast('先和營地的嚮導艾琳說話吧（靠近按 E）', '#ffe27a');
     this.effects.toast('營地後方有鍛造台、營火鍋和調藥桌，野外可以採集與挖礦', '#ffd27a');
   }
 
@@ -252,7 +255,10 @@ export class Game {
     this.enemies.forEach((e) => e.updateUI(this));
     this.npcs.forEach((n) => n.updateUI(this, this.questSystem.npcMark(n)));
     this.updateFire();
-    this.renderer.render(this.scene, this.threeCamera);
+    this.world.grass.update(performance.now() / 1000, this.player.pos);
+    // 第一人稱手臂：標題畫面與第三人稱時不畫
+    this.post.overlayPass.enabled = this.state !== 'title' && this.camera.mode === 'first';
+    this.post.render();
 
     this.hudTimer -= realDt;
     if (this.hudTimer <= 0) {
@@ -344,6 +350,8 @@ export class Game {
     this.renderer.setSize(w, h);
     this.threeCamera.aspect = w / h;
     this.threeCamera.updateProjectionMatrix();
+    this.player.view.resize(w / h);
+    this.post?.setSize(w, h);
   }
 
   dispose() {
@@ -358,6 +366,7 @@ export class Game {
     this.npcs.forEach((n) => n.dispose(this.scene));
     this.loot.clear();
     this.effects.clear();
+    this.post.dispose();
     this.renderer.dispose();
     this.canvas.remove();
   }

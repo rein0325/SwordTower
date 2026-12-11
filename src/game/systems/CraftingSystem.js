@@ -6,7 +6,7 @@ import { CraftStation } from '../entities/CraftStation.js';
 
 /**
  * 製作類生活技能：鍛造（鍛造台）、烹飪（營火鍋）、製藥（調藥桌），以及裝備分解。
- * 在設施前按 F 開啟製作介面（遊戲狀態 'craft'，遊戲暫停）。
+ * 在設施前按 E 開啟製作介面（遊戲狀態 'craft'，遊戲暫停）。
  * - 鍛造：產出玩家製作的隨機詞條裝備，稀有度與數值受鍛造熟練度影響（data/items.js › craftItem）
  * - 烹飪：料理（data/consumables.js），料理效果時間受烹飪熟練度影響（ConsumableSystem）
  * - 製藥：藥劑，製藥熟練度越高越可能多做一份
@@ -60,7 +60,6 @@ export class CraftingSystem {
       let n = r.output.n || 1;
       if (skill === 'alchemy' && Math.random() < g.proficiency.alchemyBonusChance()) n++;
       g.char.addConsumable(r.output.consumable, n);
-      if (!g.char.quickItem) g.char.quickItem = r.output.consumable;
       this.lastResult = { text: `製作完成：${c.name} ×${n}${n > (r.output.n || 1) ? '（多做了一份！）' : ''}`, color: c.color };
       g.audio.heal();
     }

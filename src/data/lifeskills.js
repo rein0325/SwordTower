@@ -72,7 +72,7 @@ export const GATHER_TYPES = {
     radius: 3.4,
     interactRadius: 3.9,
     wait: [2, 5], // 等待上鉤的秒數
-    window: 0.9, // 上鉤後多久內要按 F
+    window: 0.9, // 上鉤後多久內要按 E
     yields: [
       { id: 'silverfish', n: [1, 1], chance: 0.3, minLevel: 3 },
       { id: 'fish', n: [1, 1] },

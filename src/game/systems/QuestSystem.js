@@ -57,7 +57,6 @@ export class QuestSystem {
     }
     for (const [cid, n] of Object.entries(r.consumables || {})) {
       g.char.addConsumable(cid, n);
-      if (!g.char.quickItem) g.char.quickItem = cid;
     }
     if (r.exp) g.progression.gainExp(r.exp);
     g.effects.toast(`完成任務：${q.name}`, '#ffe27a');

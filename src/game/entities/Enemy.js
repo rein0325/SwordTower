@@ -37,8 +37,9 @@ export class Enemy {
 
     this.bar = document.createElement('div');
     this.bar.className = 'enemy-bar';
-    this.bar.innerHTML = `<div class="enemy-label">Lv${cfg.level} ${cfg.name}</div><div class="enemy-track"><div class="fill"></div></div>`;
+    this.bar.innerHTML = `<div class="enemy-label">Lv${cfg.level} ${cfg.name}</div><div class="enemy-track"><div class="trail"></div><div class="fill"></div></div>`;
     this.barFill = this.bar.querySelector('.fill');
+    this.barTrail = this.bar.querySelector('.trail'); // 白色殘血：受傷後慢慢退
     game.effects.overlay.appendChild(this.bar);
 
     this.reset();
@@ -158,7 +159,7 @@ export class Enemy {
         pose.headDown = 0.35 * k;
         pose.bob = -0.08 * k;
         this.model.legs[0].rotation.x = Math.sin(t * 18) * 0.6 * k; // 刨地
-        if (Math.random() < dt * 8) game.effects.sparks(this.footWorld(), '#c9a77a', 2, 1.2);
+        if (Math.random() < dt * 6) game.effects.dust(this.footWorld(), 1, '#c9a77a');
         const lead = a.windup + 0.08 - t; // 預估命中前的時間
         if (lead <= a.flashLead) {
           pose.eye = 1;
@@ -260,8 +261,9 @@ export class Enemy {
   }
 
   updateUI(game) {
-    const near = Math.hypot(game.player.pos.x - this.pos.x, game.player.pos.z - this.pos.z) < 10;
-    const show = this.alive && (near || game.time - this.lastHurt < 5) && game.state !== 'title';
+    // 平常隱藏；在戰鬥中（追擊、攻擊、硬直）或 5 秒內受過傷才顯示
+    const fighting = this.state !== 'idle' && this.state !== 'return';
+    const show = this.alive && (fighting || game.time - this.lastHurt < 5) && game.state !== 'title';
     if (!show) {
       this.bar.style.display = 'none';
       return;
@@ -273,7 +275,11 @@ export class Enemy {
     }
     this.bar.style.display = 'block';
     this.bar.style.transform = `translate(${sp.x}px, ${sp.y}px) translate(-50%, -100%)`;
-    this.barFill.style.width = `${(this.hp / this.cfg.maxHp) * 100}%`;
+    const pct = `${(this.hp / this.cfg.maxHp) * 100}%`;
+    if (this.barFill.style.width !== pct) {
+      this.barFill.style.width = pct;
+      this.barTrail.style.width = pct; // CSS transition 讓殘血延遲退下
+    }
   }
 
   takeDamage(dmg, dir, knockback, game) {

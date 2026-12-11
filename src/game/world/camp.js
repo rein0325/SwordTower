@@ -16,10 +16,7 @@ export function buildCamp(scene, obstacles) {
     return obj;
   };
 
-  const ground = mesh(new THREE.CircleGeometry(8.5, 40), toon('#c9b483'), { cast: false, receive: true });
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.y = 0.022;
-  camp.add(ground);
+  // 營地的泥土地由地面 shader 畫出（world/terrain.js › pathMask）
 
   // 帳篷
   const tentMats = [toon('#e8dcc0'), toon('#c96f4a')];

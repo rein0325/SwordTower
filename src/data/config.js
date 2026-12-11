@@ -61,13 +61,13 @@ export const ENEMY_TYPES = {
     level: 1,
     exp: 12,
     maxHp: 60,
-    radius: 0.7,
-    scale: 1,
+    radius: 0.85,
+    scale: 1.25, // 第一人稱下要有壓迫感，體型放大
     color: '#8a5a3c', // 毛色
     speed: 3.2,
     aggroRange: 12,
-    attackRange: 2.8,
-    attack: { windup: 0.8, flashLead: 0.45, active: 0.35, recover: 0.9, damage: 10, lungeSpeed: 10, hitRadius: 1.1 },
+    attackRange: 3.1,
+    attack: { windup: 0.8, flashLead: 0.45, active: 0.35, recover: 0.9, damage: 10, lungeSpeed: 10, hitRadius: 1.25 },
     attackCooldown: [0.6, 1.6],
     staggerTime: 1.8,
     flinchTime: 0.3,
@@ -81,14 +81,14 @@ export const ENEMY_TYPES = {
     level: 3,
     exp: 30,
     maxHp: 160,
-    radius: 0.95,
-    scale: 1.35,
+    radius: 1.15,
+    scale: 1.6,
     color: '#6b5546',
     armor: true, // 背上長著岩甲
     speed: 2.6,
     aggroRange: 11,
-    attackRange: 3.4,
-    attack: { windup: 1.0, flashLead: 0.45, active: 0.4, recover: 1.1, damage: 18, lungeSpeed: 11, hitRadius: 1.4 },
+    attackRange: 3.8,
+    attack: { windup: 1.0, flashLead: 0.45, active: 0.4, recover: 1.1, damage: 18, lungeSpeed: 11, hitRadius: 1.6 },
     attackCooldown: [0.8, 1.8],
     staggerTime: 2.0,
     flinchTime: 0.2,
@@ -109,6 +109,7 @@ export const BOSS = {
   turnSpeed: 3.2,
   idleTime: [0.5, 1.2],
   staggerTime: 2.4,
+  poise: { max: 260, decay: 18, delay: 2.5 }, // 硬直條：累積傷害到 max 就倒地；停手 delay 秒後每秒退 decay
   flashLead: 0.42, // 眼睛紅光閃爍到攻擊命中的時間
   respawnTime: 120,
   attacks: {

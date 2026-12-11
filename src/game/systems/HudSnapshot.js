@@ -15,6 +15,7 @@ export function buildHudSnapshot(g) {
 
   const snap = {
     state: g.state,
+    view: g.camera.mode, // 'first' / 'third'
     hasSave: g.saves.hasSave,
     // 玩家
     hp: p.hp,
@@ -38,6 +39,15 @@ export function buildHudSnapshot(g) {
       b.engaged && (b.alive || g.state !== 'playing')
         ? { name: b.name, level: b.level, hp: b.hp, maxHp: b.cfg.maxHp, phase2: b.phase2, staggered: b.isStaggered() }
         : null,
+    // 小地圖（靜態的營地、BOSS 廣場由 UI 直接讀 WORLD）
+    map: {
+      x: p.pos.x,
+      z: p.pos.z,
+      yaw: g.camera.yaw,
+      enemies: g.fieldEnemies.filter((e) => e.alive).map((e) => [e.pos.x, e.pos.z]),
+      boss: b.alive ? [b.pos.x, b.pos.z] : null,
+      npcs: g.npcs.map((n) => [n.pos.x, n.pos.z, g.questSystem.npcMark(n)]),
+    },
     // 任務與互動
     tracked: g.questSystem.tracked(),
     interact: g.interaction.target && g.state === 'playing' ? g.interaction.target.text : null,

@@ -1,15 +1,29 @@
 import * as THREE from 'three';
 import { PLAYER } from '../../data/config.js';
-import { buildPlayerModel, SwordTrail } from './playerModel.js';
-import { animatePlayer } from './PlayerAnimator.js';
+import { buildPlayerModel, setWeaponLook, SwordTrail } from './playerModel.js';
+import { loadVrm, buildVrmPlayerModel, syncVrmPose, setVrmOutlineColor } from './vrmModel.js';
+import { setArmorLook } from './armorPieces.js';
+import { ViewModel } from './ViewModel.js';
 import { angleLerp } from '../utils/math.js';
+import { animatePlayer } from './PlayerAnimator.js';
+import { setOutlineColor } from '../world/materials.js';
+
+/** 玩家的 VRM 模型（VRoid Studio 匯出）；沒有這個檔案就用程式人物 */
+export const PLAYER_VRM_URL = '/models/player.vrm';
+
+const FOCUS_OUTLINE = '#4fe3ff'; // BOSS 戰時的玩家描邊色，混戰中也找得到自己
 
 const _a = new THREE.Vector3();
 
 export class Player {
   constructor(scene) {
+    this.scene = scene;
     this.model = buildPlayerModel();
+    // 第一人稱時身體模型隱藏（動畫照跑），畫面上看到的是 view model 的手臂與武器；第三人稱反過來
     scene.add(this.model.root);
+    this.view = new ViewModel();
+    this.weaponLook = null;
+    this.armorLook = null;
     this.trail = new SwordTrail(scene);
     this.pos = new THREE.Vector3();
     this.vel = new THREE.Vector3();
@@ -62,6 +76,54 @@ export class Player {
     this.stateTime = 0;
   }
 
+/** 非同步載入 VRM，成功就換掉程式人物；失敗維持原樣 */
+  async loadVrmModel(url = PLAYER_VRM_URL) {
+    const vrm = await loadVrm(url);
+    if (!vrm) return false;
+    const old = this.model;
+    this.model = buildVrmPlayerModel(vrm);
+    this.scene.remove(old.root);
+    this.scene.add(this.model.root);
+    this.model.root.position.copy(this.pos);
+    this.model.root.rotation.y = this.facing;
+    this.focusWeapon = undefined; // 讓描邊色重新套用
+    this.applyGearLooks();
+    return true;
+  }
+
+  /** 裝備外觀：武器握在手上、防具零件穿在身上（ProgressionSystem 換裝時呼叫） */
+  setGearLooks(weaponLook, armorLook) {
+    this.weaponLook = weaponLook;
+    this.armorLook = armorLook;
+    this.applyGearLooks();
+  }
+
+  applyGearLooks() {
+    if (this.weaponLook) {
+      setWeaponLook(this.model, this.weaponLook);
+      this.view.setWeapon(this.weaponLook);
+    }
+    setArmorLook(this.model, this.armorLook);
+    this.view.setArmor(this.armorLook);
+  }
+
+  /** 釣竿尖端的世界座標（GatheringSystem 畫釣線用） */
+  rodTipWorld(out, game) {
+    if (game.camera.mode === 'first') return this.view.rodTipWorld(out, game.threeCamera);
+    this.model.root.updateMatrixWorld(true);
+    return this.model.rodTip.getWorldPosition(out);
+  }
+
+  /** BOSS 戰時描邊改成青色；換武器後重新套一次 */
+  setBossFocus(on) {
+    const weapon = this.model.weapon;
+    if (on === this.bossFocus && weapon === this.focusWeapon) return;
+    this.bossFocus = on;
+    this.focusWeapon = weapon;
+    setOutlineColor(this.model.root, on ? FOCUS_OUTLINE : undefined);
+    if (this.model.vrm) setVrmOutlineColor(this.model, on ? FOCUS_OUTLINE : null);
+  }
+
   useStamina(n) {
     this.stamina = Math.max(0, this.stamina - n);
     this.staminaDelay = PLAYER.staminaRegenDelay;
@@ -70,6 +132,7 @@ export class Player {
   update(dt, game) {
     if (dt <= 0) return;
     const input = game.input;
+    this.setBossFocus(game.boss.engaged && game.boss.alive);
     this.stateTime += dt;
     this.invuln -= dt;
     this.skillCd = Math.max(0, this.skillCd - dt);
@@ -84,6 +147,7 @@ export class Player {
     this.pos.addScaledVector(this.vel, dt);
     this.vel.multiplyScalar(Math.exp(-9 * dt));
 
+    const fp = game.camera.mode === 'first';
     const move = game.camera.moveVector();
     const moveLen = move.length();
     let speed = 0;
@@ -91,9 +155,12 @@ export class Player {
     const tryDodge = () => {
       if (this.stamina >= PLAYER.dodge.cost * 0.5 && input.consume('Space')) {
         this.useStamina(PLAYER.dodge.cost);
+        // 第一人稱：往輸入方向閃，沒有輸入就往後退閃，視線方向不變
+        // 第三人稱：往輸入方向（沒有輸入就往前）翻滾，身體轉向翻滾方向
         if (moveLen > 0.1) this.dodgeDir.copy(move).normalize();
+        else if (fp) this.dodgeDir.copy(this.forward).negate();
         else this.dodgeDir.copy(this.forward);
-        this.facing = Math.atan2(this.dodgeDir.x, this.dodgeDir.z);
+        if (!fp) this.facing = Math.atan2(this.dodgeDir.x, this.dodgeDir.z);
         this.setState('dodge');
         game.audio.dodge();
         return true;
@@ -101,7 +168,7 @@ export class Player {
       return false;
     };
     const trySkill = () => {
-      if (this.skillCd <= 0 && this.stamina >= PLAYER.skill.staminaCost && input.consume('KeyQ')) {
+      if (this.skillCd <= 0 && this.stamina >= PLAYER.skill.staminaCost && input.consume('KeyR')) {
         const ww = game.proficiency.whirlwind(); // 熟練度：冷卻縮短、Lv 5 多斬一刀
         this.useStamina(PLAYER.skill.staminaCost);
         this.skillCd = ww.cooldown;
@@ -123,15 +190,30 @@ export class Player {
       return false;
     };
 
+    // 第一人稱：身體永遠面向視線（攻擊、旋風斬、翻身中途不轉）
+    if (fp && !['attack', 'skill', 'dodge', 'dead'].includes(this.state)) this.facing = game.camera.facing();
+    // 第三人稱格檔：轉向附近的敵人，沒有就面向鏡頭方向
+    if (!fp && this.state === 'block') {
+      const target = game.combat.findTarget(this.pos, null, 10);
+      const want = target ? Math.atan2(target.pos.x - this.pos.x, target.pos.z - this.pos.z) : game.camera.facing();
+      this.facing = angleLerp(this.facing, want, 10 * dt);
+    }
+
     switch (this.state) {
       case 'idle':
       case 'move': {
         if (tryAttack() || trySkill() || tryDodge()) break;
-        if (input.consume('KeyR') && this.potions > 0 && this.hp < this.stats.hp) {
-          this.setState('potion');
-          break;
+        // T、F、G 是之後的技能欄位，目前沒有技能：吃掉按鍵避免殘留
+        for (const k of ['KeyT', 'KeyF', 'KeyG']) input.consume(k);
+        // 快捷欄 Q：預設是回復藥水，也可以在背包換成料理／藥劑
+        if (input.consume('KeyQ')) {
+          if (!game.char.quickItem) {
+            if (this.potions > 0 && this.hp < this.stats.hp) {
+              this.setState('potion');
+              break;
+            }
+          } else game.consumables.useQuick();
         }
-        if (input.consume('KeyE')) game.consumables.useQuick();
         if (input.down('Mouse2')) {
           this.startBlock(game);
           break;
@@ -139,7 +221,7 @@ export class Player {
         if (moveLen > 0.1) {
           speed = input.down('ShiftLeft') || input.down('ShiftRight') ? PLAYER.runSpeed : PLAYER.walkSpeed;
           this.pos.addScaledVector(move, speed * dt);
-          this.facing = angleLerp(this.facing, Math.atan2(move.x, move.z), PLAYER.turnSpeed * dt);
+          if (!fp) this.facing = angleLerp(this.facing, Math.atan2(move.x, move.z), PLAYER.turnSpeed * dt);
           this.state = 'move';
         } else this.state = 'idle';
         break;
@@ -209,9 +291,6 @@ export class Player {
         }
         if (tryDodge()) break;
         if (moveLen > 0.1) this.pos.addScaledVector(move, PLAYER.walkSpeed * PLAYER.block.moveMult * dt);
-        const target = game.combat.findTarget(this.pos, null, 10);
-        const want = target ? Math.atan2(target.pos.x - this.pos.x, target.pos.z - this.pos.z) : game.camera.facing();
-        this.facing = angleLerp(this.facing, want, 10 * dt);
         break;
       }
       case 'potion': {
@@ -247,16 +326,18 @@ export class Player {
     }
 
     this.speedNow = speed;
-    this.updatePose(dt);
+    this.updatePose(dt, game);
   }
 
   startAttack(index, game, move) {
     this.comboIndex = index;
     this.queuedAttack = false;
     this.hitSet = new Set();
-    // 自動朝向：輸入方向或鏡頭方向附近的敵人
-    const baseDir = move.lengthSq() > 0.01 ? Math.atan2(move.x, move.z) : game.camera.facing();
-    const target = game.combat.findTarget(this.pos, baseDir, PLAYER.autoAimRange, 140);
+    // 瞄準輔助：第一人稱只找視線前方小角度內的敵人（看不到的側面敵人不會自動轉過去）；
+    // 第三人稱以輸入方向（沒有輸入就用鏡頭方向）為準，範圍較大
+    const fp = game.camera.mode === 'first';
+    const baseDir = !fp && move && move.lengthSq() > 0.01 ? Math.atan2(move.x, move.z) : game.camera.facing();
+    const target = game.combat.findTarget(this.pos, baseDir, PLAYER.autoAimRange, fp ? 50 : 140);
     this.facing = target ? Math.atan2(target.pos.x - this.pos.x, target.pos.z - this.pos.z) : baseDir;
     this.setState('attack');
     this.trail.clear();
@@ -290,7 +371,13 @@ export class Player {
     this.setState('guardbreak');
   }
 
-  updatePose(dt) {
+  updatePose(dt, game) {
     animatePlayer(this, dt);
+    if (this.model.vrm) syncVrmPose(this.model, dt);
+    if (!game) return;
+    const fp = game.camera.mode === 'first';
+    this.model.root.visible = !fp;
+    this.trail.mesh.visible = !fp;
+    this.view.update(dt, this, game.camera, game.time);
   }
 }

@@ -1,19 +1,22 @@
 import * as THREE from 'three';
 import { toon, mesh, addOutline } from '../world/materials.js';
+import { rbox } from './playerModel.js';
 
 /**
- * 野豬模型（基本幾何體拼成），面向 +Z，腳底在 y = 0。
+ * 積木風野豬，面向 +Z，腳底在 y = 0。
+ * 厚實的肩膀塊＋稍窄的後半身、壓低的方頭、琥珀色怒眼加斜眉、兩節往上彎的獠牙、一排方塊鬃毛。
  * opts.color：毛色；opts.armor：背上長岩甲（岩甲野豬）。
- * 攻擊預告一律由眼睛閃紅光（eyeMat / glowMat / glows），身體不變色。
+ * 攻擊預告一律由眼睛閃紅光（eyeMat 是瞳孔，glowMat / glows 是紅光），身體不變色。
  */
 export function buildBoar(opts = {}) {
-  const base = new THREE.Color(opts.color || '#8a5a3c');
-  const fur = toon(base.clone(), { emissive: '#000000' });
-  const furDark = toon(base.clone().multiplyScalar(0.6), { emissive: '#000000' });
-  const furLight = toon(base.clone().lerp(new THREE.Color('#f3dcc0'), 0.45), { emissive: '#000000' });
-  const snoutMat = toon('#e7a48f', { emissive: '#000000' });
-  const tuskMat = toon('#fbf4e2', { emissive: '#000000' });
-  const hoofMat = toon('#3a2a24', { emissive: '#000000' });
+  const base = new THREE.Color(opts.color || '#8a5a3c').multiplyScalar(0.85);
+  const E = { emissive: '#000000' }; // 受擊閃白用
+  const fur = toon(base.clone(), E);
+  const furDark = toon(base.clone().multiplyScalar(0.5), E);
+  const furLight = toon(base.clone().lerp(new THREE.Color('#e6cfb2'), 0.35), E);
+  const snoutMat = toon('#c88778', E);
+  const tuskMat = toon('#f3e6c6', E);
+  const hoofMat = toon('#2a1f1b', E);
   const mats = [fur, furDark, furLight, snoutMat, tuskMat, hoofMat];
 
   const root = new THREE.Group();
@@ -21,133 +24,91 @@ export function buildBoar(opts = {}) {
   const body = new THREE.Group();
   body.position.y = 0.72;
   root.add(body);
+  const add = (parent, geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => {
+    const m = mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.rotation.set(rx, ry, rz);
+    parent.add(m);
+    return m;
+  };
 
-  // 軀幹：橫放的膠囊，前胸略大
-  const torso = mesh(new THREE.CapsuleGeometry(0.4, 0.62, 6, 16), fur);
-  torso.rotation.x = Math.PI / 2;
-  torso.scale.set(0.95, 1, 1);
-  body.add(torso);
-  const chest = mesh(new THREE.SphereGeometry(0.43, 16, 12), fur);
-  chest.position.set(0, 0.04, 0.32);
-  body.add(chest);
-  const belly = mesh(new THREE.SphereGeometry(0.33, 14, 10), furLight);
-  belly.scale.set(1, 0.6, 1.5);
-  belly.position.set(0, -0.2, 0.05);
-  body.add(belly);
-
-  // 背上的鬃毛：一排向後倒的尖刺
-  for (let i = 0; i < 7; i++) {
-    const k = i / 6;
-    const spike = mesh(new THREE.ConeGeometry(0.075 - k * 0.025, 0.3 - k * 0.1, 5), furDark);
-    spike.position.set(0, 0.42 - k * 0.06, 0.5 - k * 0.85);
-    spike.rotation.x = -0.75;
-    body.add(spike);
+  // 身體：前高後低，背線往後斜下
+  add(body, rbox(0.82, 0.78, 0.7, 0.1), fur, 0, 0.06, 0.25);
+  add(body, rbox(0.72, 0.62, 0.72, 0.1), fur, 0, -0.03, -0.38);
+  add(body, rbox(0.6, 0.12, 1.1, 0.05), furLight, 0, -0.33, -0.05);
+  // 鬃毛：一排往後倒的方塊
+  for (let i = 0; i < 6; i++) {
+    const k = i / 5;
+    add(body, rbox(0.12, 0.26 - k * 0.12, 0.14, 0.02), furDark, 0, 0.5 - k * 0.12, 0.5 - k * 0.8, -0.5);
   }
+  const tail = add(body, rbox(0.06, 0.2, 0.06, 0.02), furDark, 0, 0.05, -0.76, -0.6);
 
-  // 尾巴
-  const tail = mesh(new THREE.TorusGeometry(0.07, 0.025, 6, 10, Math.PI * 1.5), furDark);
-  tail.position.set(0, 0.12, -0.74);
-  tail.rotation.y = Math.PI / 2;
-  body.add(tail);
-
-  // 頭
+  // 頭：head 的旋轉留給 Enemy 做低頭動作，臉另外再往下壓
   const head = new THREE.Group();
-  head.position.set(0, 0.05, 0.68);
+  head.position.set(0, -0.02, 0.68);
   body.add(head);
-  const skull = mesh(new THREE.SphereGeometry(0.3, 16, 12), fur);
-  skull.scale.set(1, 0.95, 1.1);
-  head.add(skull);
-  const cheek = mesh(new THREE.SphereGeometry(0.22, 12, 10), furLight);
-  cheek.scale.set(1.25, 0.8, 1);
-  cheek.position.set(0, -0.12, 0.12);
-  head.add(cheek);
-  const snout = mesh(new THREE.CylinderGeometry(0.15, 0.19, 0.3, 14), fur);
-  snout.rotation.x = Math.PI / 2;
-  snout.position.set(0, -0.06, 0.32);
-  head.add(snout);
-  const nose = mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.05, 16), snoutMat);
-  nose.rotation.x = Math.PI / 2;
-  nose.position.set(0, -0.06, 0.48);
-  head.add(nose);
-  const nostrilMat = new THREE.MeshBasicMaterial({ color: '#5a2c2a' });
+  const face = new THREE.Group();
+  face.rotation.x = 0.2;
+  head.add(face);
+  add(face, rbox(0.56, 0.5, 0.42, 0.07), fur, 0, 0, 0);
+  add(face, rbox(0.36, 0.28, 0.3, 0.05), fur, 0, -0.08, 0.32);
+  add(face, rbox(0.3, 0.22, 0.06, 0.04), snoutMat, 0, -0.07, 0.49);
+  add(face, rbox(0.42, 0.12, 0.34, 0.03), furLight, 0, -0.24, 0.16);
   for (const sx of [-1, 1]) {
-    const n = new THREE.Mesh(new THREE.CircleGeometry(0.03, 10), nostrilMat);
-    n.scale.y = 1.5;
-    n.position.set(sx * 0.055, -0.06, 0.506);
-    head.add(n);
-  }
-  // 獠牙：從嘴角往上翹
-  for (const sx of [-1, 1]) {
-    const tusk = mesh(new THREE.ConeGeometry(0.04, 0.24, 6), tuskMat);
-    tusk.position.set(sx * 0.15, -0.08, 0.36);
-    tusk.rotation.set(-0.35, 0, sx * -0.45);
-    head.add(tusk);
-  }
-  // 耳朵
-  for (const sx of [-1, 1]) {
-    const ear = mesh(new THREE.ConeGeometry(0.1, 0.22, 4), furDark);
-    ear.position.set(sx * 0.2, 0.24, -0.04);
-    ear.rotation.set(-0.5, 0, sx * -0.55);
-    ear.scale.z = 0.45;
-    head.add(ear);
+    add(face, rbox(0.05, 0.08, 0.02, 0.01), hoofMat, sx * 0.07, -0.07, 0.52);
+    // 獠牙：兩節方塊往上彎
+    add(face, rbox(0.06, 0.16, 0.06, 0.02), tuskMat, sx * 0.2, -0.12, 0.38, 0, 0, sx * -0.3);
+    add(face, rbox(0.05, 0.14, 0.05, 0.02), tuskMat, sx * 0.26, 0.0, 0.36, -0.4, 0, sx * -0.7);
+    // 耳朵往後貼
+    add(face, rbox(0.12, 0.18, 0.05, 0.02), furDark, sx * 0.24, 0.27, -0.1, -0.6, 0, sx * -0.4);
   }
 
-  // 眼睛：凶狠的上吊眼＋粗眉，攻擊前閃紅光
+  // 眼睛：深色眼框＋琥珀色眼睛＋瞳孔＋往鼻樑壓的斜眉；攻擊前瞳孔變紅、紅光亮起
+  const rimMat = new THREE.MeshBasicMaterial({ color: '#1a0e0a' });
+  const irisMat = new THREE.MeshBasicMaterial({ color: '#ffb93a' });
   const eyeMat = new THREE.MeshBasicMaterial({ color: '#2a1612' });
-  const whiteMat = new THREE.MeshBasicMaterial({ color: '#fff7ea' });
   const glowMat = new THREE.MeshBasicMaterial({ color: '#ff3030', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
   const glows = [];
+  const size = 0.1;
   for (const sx of [-1, 1]) {
-    const eye = new THREE.Group();
-    eye.position.set(sx * 0.15, 0.08, 0.255);
-    eye.rotation.set(-0.15, sx * 0.5, sx * 0.3);
-    const white = new THREE.Mesh(new THREE.CircleGeometry(0.065, 14), whiteMat);
-    white.scale.set(1.25, 0.75, 1);
-    const pupil = new THREE.Mesh(new THREE.CircleGeometry(0.042, 12), eyeMat);
-    pupil.position.set(-sx * 0.012, -0.005, 0.003);
-    const brow = mesh(new THREE.BoxGeometry(0.15, 0.035, 0.04), furDark);
-    brow.position.set(sx * 0.01, 0.06, 0.005);
-    brow.rotation.z = sx * -0.35;
-    eye.add(white, pupil, brow);
-    head.add(eye);
+    const g = new THREE.Group();
+    g.position.set(sx * 0.17, 0.08, 0.213);
+    const rim = new THREE.Mesh(new THREE.PlaneGeometry(size * 1.35, size * 0.8), rimMat);
+    const iris = new THREE.Mesh(new THREE.PlaneGeometry(size, size * 0.5), irisMat);
+    iris.position.z = 0.002;
+    const pupil = new THREE.Mesh(new THREE.PlaneGeometry(size * 0.25, size * 0.5), eyeMat);
+    pupil.position.z = 0.004;
+    const brow = new THREE.Mesh(new THREE.PlaneGeometry(size * 1.6, size * 0.32), rimMat);
+    brow.position.set(0, size * 0.5, 0.005);
+    brow.rotation.z = sx * 0.4;
+    g.add(rim, iris, pupil, brow);
+    face.add(g);
     const glow = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 10), glowMat);
-    glow.position.copy(eye.position);
-    head.add(glow);
+    glow.position.copy(g.position);
+    face.add(glow);
     glows.push(glow);
   }
 
-  // 腿：四隻，各自有樞紐方便擺動。順序：左前、右前、左後、右後
+  // 腿：關節在身體下緣，順序 左前、右前、左後、右後（Enemy 依對角線擺動）
   const legs = [];
-  for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+  for (const [x, z] of [[0.26, 0.38], [-0.26, 0.38], [0.24, -0.5], [-0.24, -0.5]]) {
     const pivot = new THREE.Group();
-    pivot.position.set(sx * 0.22, -0.18, sz * 0.36);
-    const leg = mesh(new THREE.CylinderGeometry(0.085, 0.065, 0.42, 8), furDark);
-    leg.position.y = -0.2;
-    const hoof = mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.1, 8), hoofMat);
-    hoof.position.y = -0.44;
-    pivot.add(leg, hoof);
+    pivot.position.set(x, -0.27, z);
+    add(pivot, rbox(0.18, 0.42, 0.2, 0.04), fur, 0, -0.2, 0);
+    add(pivot, rbox(0.2, 0.1, 0.22, 0.03), hoofMat, 0, -0.41, 0.01);
     body.add(pivot);
     legs.push(pivot);
   }
 
-  // 岩甲：背上覆蓋幾塊扁平岩石
   if (opts.armor) {
-    const rock = toon('#8f8a80', { emissive: '#000000' });
-    const rockDark = toon('#6c675f', { emissive: '#000000' });
-    mats.push(rock, rockDark);
-    const plates = [[0, 0.42, 0.25, 0.26], [-0.2, 0.36, -0.05, 0.22], [0.2, 0.36, -0.05, 0.22], [0, 0.4, -0.35, 0.24], [0, 0.32, 0.55, 0.18]];
-    plates.forEach(([x, y, z, r], i) => {
-      const p = mesh(new THREE.DodecahedronGeometry(r, 0), i % 2 ? rockDark : rock);
-      p.scale.set(1.1, 0.55, 1);
-      p.position.set(x, y, z);
-      p.rotation.set(i * 0.7, i * 1.3, x * 0.8);
-      body.add(p);
-    });
-    // 額頭的岩角
-    const horn = mesh(new THREE.ConeGeometry(0.09, 0.22, 5), rock);
-    horn.position.set(0, 0.3, 0.12);
-    horn.rotation.x = 0.4;
-    head.add(horn);
+    const rock = toon('#8f8f86', E);
+    const moss = toon('#6f9a4a', E);
+    mats.push(rock, moss);
+    for (const [x, y, z, w] of [[0, 0.5, 0.2, 0.6], [0, 0.42, -0.35, 0.52], [0.3, 0.28, 0.0, 0.3], [-0.3, 0.3, -0.1, 0.3]]) {
+      const r = add(body, rbox(w, 0.2, w * 0.9, 0.05), rock, x, y, z, 0.1, x * 0.6, x * 0.4);
+      add(r, rbox(w * 0.7, 0.06, w * 0.6, 0.03), moss, 0, 0.12, 0);
+    }
+    add(face, new THREE.ConeGeometry(0.07, 0.2, 4), rock, 0, 0.3, 0.12);
   }
 
   addOutline(root, 0.02);

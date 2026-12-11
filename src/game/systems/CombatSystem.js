@@ -70,6 +70,8 @@ export class CombatSystem {
     const hitPoint = new THREE.Vector3(e.pos.x, e.hitHeight, e.pos.z).addScaledVector(dir, -e.radius * 0.8);
     g.effects.damageNumber(new THREE.Vector3(e.pos.x, e.hitHeight + (e.isBoss ? 2 : 0.9), e.pos.z), String(dmg), crit ? 'crit' : weak ? 'weak' : 'normal');
     g.effects.sparks(hitPoint, crit ? '#ffe066' : '#bfe6ff', crit ? 16 : 9, crit ? 6 : 4);
+    g.effects.impact(hitPoint, crit);
+    if (!e.isBoss && knockback > 0) g.effects.dust(e.pos, crit ? 6 : 3);
     g.hitstop = Math.max(g.hitstop, crit ? 0.09 : 0.055);
     g.camera.shake(crit ? 0.3 : 0.18);
     g.audio.hit(crit);

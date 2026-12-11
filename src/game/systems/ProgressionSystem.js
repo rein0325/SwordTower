@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { BOSS } from '../../data/config.js';
 import { RARITY, MATERIALS, rollItem, makeUnique } from '../../data/items.js';
 import { weaponLookOf } from '../../data/weaponLooks.js';
-import { setWeaponLook } from '../entities/playerModel.js';
+import { armorLookOf } from '../../data/gearLooks.js';
 import { LEVEL } from '../../data/progression.js';
 
 /**
@@ -95,8 +95,9 @@ export class ProgressionSystem {
     p.stats = s;
     p.hp = Math.min(p.hp, s.hp);
     p.stamina = Math.min(p.stamina, s.stamina);
-    // 手上武器換成裝備的外觀（沒有特效，只換造型）
-    setWeaponLook(p.model, weaponLookOf(this.char.equipment.weapon));
+    // 手上武器、身上防具換成裝備的外觀（沒有特效，只換造型）
+    const eq = this.char.equipment;
+    p.setGearLooks(weaponLookOf(eq.weapon), eq.armor ? armorLookOf(eq.armor) : null);
   }
 
   // ---------- 角色面板操作（UI 呼叫） ----------

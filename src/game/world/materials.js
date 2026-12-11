@@ -13,14 +13,14 @@ function getGradient(steps) {
   return gradients[key];
 }
 
-/** 卡通三階光影材質 */
+/** 卡通兩階光影材質：亮面／暗面一刀切開，賽璐璐動畫的俐落感 */
 export function toon(color, extra = {}) {
-  return new THREE.MeshToonMaterial({ color, gradientMap: getGradient([80, 165, 255]), ...extra });
+  return new THREE.MeshToonMaterial({ color, gradientMap: getGradient([150, 255]), ...extra });
 }
 
 /** 皮膚用：陰影很淡，避免臉上出現鋸齒狀的明暗交界（動漫的臉通常幾乎不打陰影） */
 export function skinToon(color, extra = {}) {
-  return new THREE.MeshToonMaterial({ color, gradientMap: getGradient([205, 245, 255]), ...extra });
+  return new THREE.MeshToonMaterial({ color, gradientMap: getGradient([215, 255]), ...extra });
 }
 
 const outlineMats = new Map();
@@ -37,7 +37,7 @@ function outlineMat(color) {
 export function addOutline(root, thickness = 0.018, color = '#1c1620') {
   const targets = [];
   root.traverse((o) => {
-    if (o.isMesh && !o.userData.outline && !o.userData.noOutline && o.material?.isMeshToonMaterial && !o.material.transparent) targets.push(o);
+    if (o.isMesh && !o.userData.outline && !o.userData.noOutline && !o.children.some((c) => c.userData.outline) && o.material?.isMeshToonMaterial && !o.material.transparent) targets.push(o);
   });
   const size = new THREE.Vector3();
   const center = new THREE.Vector3();
@@ -56,6 +56,14 @@ export function addOutline(root, thickness = 0.018, color = '#1c1620') {
     m.add(hull);
   }
   return root;
+}
+
+/** 把模型所有描邊換成另一個顏色（例如 BOSS 戰時玩家改青色描邊） */
+export function setOutlineColor(root, color = '#1c1620') {
+  const mat = outlineMat(color);
+  root.traverse((o) => {
+    if (o.userData.outline) o.material = mat;
+  });
 }
 
 export function mesh(geo, mat, { cast = true, receive = false } = {}) {

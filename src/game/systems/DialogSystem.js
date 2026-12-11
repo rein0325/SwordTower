@@ -1,7 +1,7 @@
 import { QUESTS } from '../../data/quests.js';
 
 /**
- * NPC 對話：產生選項、處理選擇。（偵測附近 NPC 與按 F 在 InteractionSystem）
+ * NPC 對話：產生選項、處理選擇。（偵測附近 NPC 與按 E 在 InteractionSystem）
  * 任務相關的實際動作交給 QuestSystem。
  *
  * 對話資料格式（給 UI 的 Dialog 元件）：

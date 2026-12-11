@@ -5,3 +5,6 @@ dist
 # AI 工作用，不上傳
 CLAUDE.md
 .claude/
+
+# 測試用的範例 VRM（three-vrm 官方範例），換成自己的模型後再決定要不要上傳
+public/models/player.vrm

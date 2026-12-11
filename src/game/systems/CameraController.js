@@ -1,27 +1,56 @@
 import * as THREE from 'three';
+import { PLAYER } from '../../data/config.js';
 
+const _look = new THREE.Vector3();
 const _t = new THREE.Vector3();
-const _v = new THREE.Vector3();
+const EYE = 1.62; // 眼睛高度
+const THIRD_DIST = 6.5; // 第三人稱鏡頭距離
+const VIEW_KEY = 'tower.viewMode';
 
-/** 第三人稱鏡頭：滑鼠視角、跟隨、震動，並把 WASD 換算成世界方向 */
+/**
+ * 鏡頭：第一人稱（預設）與第三人稱，V 鍵隨時切換，選擇記在 localStorage。
+ * 第一人稱：滑鼠視角、眼睛高度、走路晃動、翻身／蹲下／倒地的高度變化、震動，
+ * 並把 WASD 換算成世界方向。
+ * 第三人稱：鏡頭在玩家身後上方跟隨。
+ * yaw：水平角，看的方向是 (-sin yaw, 0, -cos yaw)；pitch：正值往下看（兩種視角共用）。
+ */
 export class CameraController {
   constructor(game) {
     this.game = game;
     this.camera = game.threeCamera;
     this.yaw = 0;
-    this.pitch = 0.32;
-    this.dist = 6.5;
+    this.pitch = 0.08;
     this.sensitivityX = 0.0024;
     this.sensitivityY = 0.002;
-    this.target = new THREE.Vector3();
     this.shakeAmount = 0;
+    this.eyeY = EYE;
+    this.roll = 0;
+    this.mode = localStorage.getItem(VIEW_KEY) === 'third' ? 'third' : 'first';
+    this.target = new THREE.Vector3();
   }
 
-  reset(focus) {
+  /** 切換第一／第三人稱 */
+  toggleMode() {
+    this.mode = this.mode === 'first' ? 'third' : 'first';
+    localStorage.setItem(VIEW_KEY, this.mode);
+    const p = this.game.player.pos;
+    this.target.set(p.x, p.y + 1.5, p.z);
+    this.pitch = this.clampPitch(this.mode === 'third' ? Math.max(0.25, this.pitch) : this.pitch * 0.3);
+    this.game.effects.toast(this.mode === 'first' ? '第一人稱視角' : '第三人稱視角');
+  }
+
+  clampPitch(v) {
+    return this.mode === 'first' ? THREE.MathUtils.clamp(v, -1.25, 1.3) : THREE.MathUtils.clamp(v, -0.15, 1.15);
+  }
+
+  reset() {
     this.yaw = 0;
-    this.pitch = 0.32;
-    this.target.copy(focus).add(_v.set(0, 1.5, 0));
+    this.pitch = this.mode === 'first' ? 0.08 : 0.32;
     this.shakeAmount = 0;
+    this.eyeY = EYE;
+    const p = this.game.player?.pos;
+    if (p) this.target.set(p.x, p.y + 1.5, p.z);
+    this.roll = 0;
   }
 
   /** 鏡頭朝向（水平角度），0 = 面向 +Z */
@@ -51,22 +80,66 @@ export class CameraController {
 
   update(realDt) {
     const g = this.game;
+    const p = g.player;
     const m = g.input.takeMouse();
     if (g.state === 'playing') {
       this.yaw -= m.x * this.sensitivityX;
-      this.pitch = THREE.MathUtils.clamp(this.pitch + m.y * this.sensitivityY, -0.15, 1.15);
+      this.pitch = this.clampPitch(this.pitch + m.y * this.sensitivityY);
+      if (g.input.consume('KeyV')) this.toggleMode();
     }
-    if (g.state === 'title') this.yaw += realDt * 0.08; // 標題畫面緩慢環繞
+    if (g.state === 'title') this.yaw += realDt * 0.08; // 標題畫面緩慢環顧
 
-    const p = g.player.pos;
+    if (this.mode === 'third') this.updateThird(realDt);
+    else this.updateFirst(realDt);
+
+    // 陰影只算玩家附近，太陽跟著玩家移動
+    const sun = g.world.sun;
+    sun.position.set(p.pos.x + 18, 30, p.pos.z + 12);
+    sun.target.position.set(p.pos.x, 0, p.pos.z);
+  }
+
+  updateFirst(realDt) {
+    const p = this.game.player;
+    // 眼睛高度：走路上下晃、翻身壓低、採集蹲下、倒地
+    let eye = EYE;
+    let roll = 0;
+    if (p.state === 'move') eye += Math.abs(Math.sin(p.walkPhase)) * 0.04 - 0.02;
+    if (p.state === 'dodge') eye -= Math.sin(Math.min(1, p.stateTime / PLAYER.dodge.duration) * Math.PI) * 0.35;
+    if (p.state === 'work' && p.workKind === 'gathering') eye -= 0.55;
+    if (p.state === 'dead') {
+      eye = 0.35;
+      roll = 0.5;
+    }
+    const k = 1 - Math.exp(-(p.state === 'dead' ? 3 : 14) * realDt);
+    this.eyeY += (eye - this.eyeY) * k;
+    this.roll += (roll - this.roll) * k;
+
+    const cam = this.camera;
+    cam.position.set(p.pos.x, p.pos.y + this.eyeY, p.pos.z);
+    const cp = Math.cos(this.pitch);
+    _look.set(-Math.sin(this.yaw) * cp, -Math.sin(this.pitch), -Math.cos(this.yaw) * cp).add(cam.position);
+    cam.up.set(Math.sin(this.roll) * Math.cos(this.yaw), Math.cos(this.roll), -Math.sin(this.roll) * Math.sin(this.yaw));
+    cam.lookAt(_look);
+    if (this.shakeAmount > 0) {
+      const s = this.shakeAmount * this.shakeAmount * 0.12;
+      cam.position.x += (Math.random() - 0.5) * s;
+      cam.position.y += (Math.random() - 0.5) * s;
+      cam.rotation.z += (Math.random() - 0.5) * s * 0.3;
+      this.shakeAmount = Math.max(0, this.shakeAmount - realDt * 2.5);
+    }
+  }
+
+  updateThird(realDt) {
+    const p = this.game.player.pos;
     _t.set(p.x, p.y + 1.5, p.z);
     this.target.lerp(_t, 1 - Math.exp(-12 * realDt));
     const cp = Math.cos(this.pitch);
     const cam = this.camera;
+    cam.up.set(0, 1, 0);
     cam.position.set(
-      this.target.x + Math.sin(this.yaw) * cp * this.dist,
-      this.target.y + Math.sin(this.pitch) * this.dist,
-      this.target.z + Math.cos(this.yaw) * cp * this.dist
+      this.target.x + Math.sin(this.yaw) * cp * THIRD_DIST,
+      this.target.y + Math.sin(this.pitch) * THIRD_DIST,
+      this.target.z + Math.cos(this.yaw) * cp * THIRD_DIST
     );
     if (cam.position.y < 0.4) cam.position.y = 0.4;
     if (this.shakeAmount > 0) {
@@ -76,10 +149,5 @@ export class CameraController {
       this.shakeAmount = Math.max(0, this.shakeAmount - realDt * 2.5);
     }
     cam.lookAt(this.target);
-
-    // 陰影只算玩家附近，太陽跟著玩家移動
-    const sun = g.world.sun;
-    sun.position.set(p.x + 18, 30, p.z + 12);
-    sun.target.position.set(p.x, 0, p.z);
   }
 }

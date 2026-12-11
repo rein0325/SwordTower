@@ -1,6 +1,6 @@
 # PROJECT: TOWER — 程式規格書
 
-> 版本：原型 v0.3（企畫書第一～三階段＋第四階段的生活技能、裝備製作、技能熟練度），程式已模組化。
+> 版本：原型 v0.4（企畫書第一～三階段＋第四階段的生活技能、裝備製作、技能熟練度；積木風美術、第一／第三人稱切換），程式已模組化。
 > 企畫內容請看 [writing-block.md](writing-block.md)；本文件說明**程式怎麼組成、每個系統在哪個檔案、要改什麼去哪裡改**。
 
 ---
@@ -41,7 +41,7 @@ npm run build    # 輸出正式版到 dist/
 | 建置 | Vite |
 | 存檔 | 瀏覽器 `localStorage` |
 | 音效 | Web Audio 即時合成（無音檔） |
-| 美術 | 全部用 Three.js 基本幾何體拼成（無外部素材） |
+| 美術 | 積木風：人物、怪物、BOSS 用圓角方塊拼成＋動漫描邊；環境用 shader 地面、葉片樹冠、後製（無外部素材） |
 
 ### 分層
 
@@ -104,15 +104,18 @@ SAO/
    │  │  └─ QuestLog.js    任務狀態與進度
    │  │
    │  ├─ entities/         ── 場景物件 ──
-   │  │  ├─ Player.js          玩家狀態機與操作
+   │  │  ├─ Player.js          玩家狀態機與操作（第一人稱：身體隱藏、永遠面向視線；第三人稱：身體轉向移動方向）
+   │  │  ├─ ViewModel.js       第一人稱的手臂、武器、釣竿、藥水瓶與刀光（自己的小場景，畫在最上層）
    │  │  ├─ PlayerAnimator.js  玩家程序化動畫（揮劍軌跡、翻滾、格檔姿勢、刀光）
-   │  │  ├─ playerModel.js     玩家／NPC 模型組裝、setWeaponLook 換武器外觀、SwordTrail 刀光
+   │  │  ├─ playerModel.js     積木風玩家／NPC（style 決定髮型與服裝）、rbox / taperBox 積木零件、buildHandItems 劍與釣竿、setWeaponLook、SwordTrail
+   │  │  ├─ vrmModel.js        VRM 人物：loadVrm、buildVrmPlayerModel、syncVrmPose（虛擬關節 → VRM 骨架）
+   │  │  ├─ armorPieces.js     穿在身上的防具零件（胸甲、肩甲、護腕），setArmorLook
    │  │  ├─ weaponModel.js     依外觀資料組裝單手劍（buildWeapon）
    │  │  ├─ gearModels.js      防具、飾品小模型（buildArmor / buildAccessory）
    │  │  ├─ Enemy.js           一般敵人 AI（森林野豬、岩甲野豬共用）
-   │  │  ├─ boarModel.js       野豬模型（`armor: true` 加岩甲）
+   │  │  ├─ boarModel.js       積木風野豬（厚肩、壓低的方頭、琥珀色怒眼加斜眉、方塊獠牙與鬃毛）；`armor: true` 加長苔岩板
    │  │  ├─ Boss.js            BOSS AI 與招式
-   │  │  ├─ bossModel.js       BOSS 模型
+   │  │  ├─ bossModel.js       積木風 BOSS 苔岩守衛
    │  │  ├─ Npc.js             營地 NPC
    │  │  ├─ LootManager.js     地上掉落物（光柱、自動撿取）
    │  │  ├─ GatherNode.js      採集點（藥草叢、礦脈、池塘）：可採狀態與重生
@@ -127,23 +130,27 @@ SAO/
    │  │  ├─ ProgressionSystem.js 經驗升級、掉落、撿取、套用能力值、配點與換裝
    │  │  ├─ QuestSystem.js      任務進度、接受、回報與獎勵、NPC 標記
    │  │  ├─ DialogSystem.js     NPC 對話內容與選項處理
-   │  │  ├─ InteractionSystem.js F 鍵互動：找最近的 NPC／設施／採集點，交給對應系統
+   │  │  ├─ InteractionSystem.js E 鍵互動：找最近的 NPC／設施／採集點，交給對應系統
    │  │  ├─ ProficiencySystem.js 熟練度累積、升級，以及所有熟練度加成的計算
    │  │  ├─ GatheringSystem.js  採集、挖礦、釣魚（讀條、上鉤判定、收穫、釣線）
    │  │  ├─ CraftingSystem.js   鍛造、烹飪、製藥、裝備分解
-   │  │  ├─ ConsumableSystem.js 使用料理／藥劑、快捷欄（E）
+   │  │  ├─ ConsumableSystem.js 使用料理／藥劑、快捷欄（Q）
    │  │  ├─ BuffSystem.js       持續效果（計時、回血、能力值加成）
    │  │  ├─ SaveSystem.js       存檔／讀檔（localStorage）
-   │  │  ├─ CameraController.js 第三人稱鏡頭、滑鼠視角、震動、WASD 方向換算
+   │  │  ├─ CameraController.js 第一／第三人稱鏡頭（V 切換，存 localStorage）：視角、眼睛高度、跟隨、震動、WASD 方向換算
    │  │  └─ HudSnapshot.js      產生給 React 的 HUD 快照
    │  │
    │  ├─ world/
-   │  │  ├─ world.js       地形、光源、樹、岩石、BOSS 廣場、高塔、雲
+   │  │  ├─ world.js       組裝整個樓層：光源、地面、石柱、樹幹、岩石、高塔
+   │  │  ├─ sky.js         漸層天空（畫上的雲）、霧、兩圈遠山
+   │  │  ├─ terrain.js     地面配色 shader（草色、乾草、土路、廣場石板）、跟著玩家的草地、小花
+   │  │  ├─ foliage.js     樹冠：很多片葉子貼圖堆成的蓬鬆樹冠
    │  │  ├─ camp.js        起始營地（帳篷、營火、木箱、圍欄、告示牌）
    │  │  └─ materials.js   卡通材質、mesh 工具、固定亂數
    │  │
    │  ├─ fx/
    │  │  ├─ Effects.js     粒子、衝擊波、傷害數字、閃光、橫幅、提示訊息
+   │  │  ├─ PostFX.js      後製：環境光遮蔽、第一人稱手臂、光暈、色調映射、調色與暗角
    │  │  └─ audio.js       合成音效
    │  │
    │  └─ utils/
@@ -181,7 +188,7 @@ model、data ──不依賴──▶ 任何其他模組
 | 攻擊自動朝向 | `entities/Player.js` › `startAttack()` → `systems/CombatSystem.js` › `findTarget()` | `PLAYER.autoAimRange` |
 | 攻擊命中判定 | `systems/CombatSystem.js` › `playerAttack()`（扇形） | `combo[].range / arc` |
 | 傷害計算 | `systems/CombatSystem.js` › `damageEnemy()`；熟練度倍率在 `playerAttack()` 乘上 | 能力值（`data/progression.js`）、`PLAYER.staggerBonus` |
-| 旋風斬（Q） | `entities/Player.js` › `trySkill()`、`update()` 的 `skill`；冷卻與段數由 `systems/ProficiencySystem.js` › `whirlwind()` 決定 | `PLAYER.skill`、`WHIRLWIND_EXTRA_HIT` |
+| 主動技能 R／T／F／G（目前只有 R 旋風斬，T F G 是空格） | `entities/Player.js` › `trySkill()`、`update()` 的 `skill`；冷卻與段數由 `systems/ProficiencySystem.js` › `whirlwind()` 決定 | `PLAYER.skill`、`WHIRLWIND_EXTRA_HIT` |
 | 閃避翻滾 | `entities/Player.js` › `update()` 的 `dodge`、`isInvulnerable()` | `PLAYER.dodge` |
 | 格檔判定總入口 | `systems/CombatSystem.js` › `enemyAttackPlayer()` | `PLAYER.block` |
 | 完美格檔／普通格檔／破防 | `systems/CombatSystem.js` › `perfectParry()`、`normalBlock()`、`guardBreak()` | `PLAYER.block` |
@@ -189,7 +196,7 @@ model、data ──不依賴──▶ 任何其他模組
 | 玩家受傷 | `entities/Player.js` › `takeHit()` | `PLAYER.hurtTime / invulnAfterHit` |
 | 防禦減傷 | `systems/CombatSystem.js` › `reduceDamage()` | `PLAYER.defenseK` |
 | 耐力 | `entities/Player.js` › `update()` 開頭（含料理加成）、`useStamina()` | `PLAYER.staminaRegen / staminaRegenDelay` |
-| 回復藥水（R） | `entities/Player.js` › `update()` 的 `potion` | `PLAYER.potion` |
+| 回復藥水（快捷欄 Q 的預設內容：`char.quickItem` 為 null） | `entities/Player.js` › `update()` 的 `KeyQ` → `potion` 狀態 | `PLAYER.potion` |
 | 打擊停頓、慢動作 | 由 `CombatSystem` 設定 `game.hitstop / slowmo`；`Game.js` › `update()` 套用 | — |
 | 碰撞與推擠 | `systems/CollisionSystem.js` › `update()` | `WORLD.boundsRadius`；障礙物在 `world/world.js`、`world/camp.js` |
 
@@ -200,14 +207,19 @@ model、data ──不依賴──▶ 任何其他模組
 | 一般敵人 AI | `entities/Enemy.js` › `update()`（狀態機）、`updateVisual()`（姿勢、眼睛紅光） | `data/config.js` › `ENEMY_TYPES` |
 | 一般敵人模型 | `entities/boarModel.js` › `buildBoar()`；`Enemy.js` 的 `MODELS` 依 `cfg.model` 選模型 | `ENEMY_TYPES[].model / color / armor / scale` |
 | 動漫描邊、皮膚材質 | `world/materials.js` › `addOutline(root, 粗細)`、`skinToon()` | — |
-| 動漫臉（眼睛、眉毛、腮紅）、眨眼 | `entities/playerModel.js` › `buildAnimeFace()`、`updateBlink()` | `buildPlayerModel(opts)` 的 `eyes` 眼睛顏色 |
+| 積木人物的臉（大眼睛、眉毛、嘴）、眨眼 | `entities/playerModel.js` › `buildBrickFace()`、`updateBlink()` | `buildPlayerModel(opts)` 的 `eyes` 眼睛顏色、`style` 決定眉毛角度 |
+| 積木人物的髮型與服裝 | `entities/playerModel.js` › `buildHair()`、`buildOutfit()` | `opts.style`：`swordsman` / `guide` / `alchemist` / `smith` |
+| 積木零件 | `entities/playerModel.js` › `rbox()`（圓角方塊）、`taperBox()`（梯形） | — |
 | HUD 動畫風外觀 | `index.css` 最後的「日系動畫風 HUD 外觀」區塊（`--anime-*` 變數） | — |
-| 敵人頭上血條 | `entities/Enemy.js` › `updateUI()`；樣式 `index.css` › `.enemy-bar` | — |
+| 敵人頭上血條（戰鬥中或 5 秒內受傷才顯示，白色殘血延遲退下） | `entities/Enemy.js` › `updateUI()`；樣式 `index.css` › `.enemy-bar`、`.enemy-track .trail` | — |
+| BOSS 頭頂血條（名字、白色殘血、暴怒／倒地標籤、硬直條；交戰中才顯示） | `entities/Boss.js` › `updateUI()`；樣式 `.boss-head`、`.poise-row` | — |
+| BOSS 硬直條（累積傷害集滿就倒地，停手後慢慢退） | `entities/Boss.js` › `takeDamage()`、`update()` 的 `poise` | `BOSS.poise` |
+| BOSS 戰玩家青色描邊 | `entities/Player.js` › `setBossFocus()` → `world/materials.js` › `setOutlineColor()` | — |
 | BOSS AI | `entities/Boss.js` › `update()`、`chooseAction()`、`updateAttack()` | `data/config.js` › `BOSS` |
 | BOSS 模型 | `entities/bossModel.js` › `buildGolem()` | — |
 | BOSS 姿勢動畫 | `entities/Boss.js` › `applyPose()`（各招式姿勢寫在 `updateAttack()`） | — |
 | BOSS 攻擊提示（眼睛紅光） | `entities/Boss.js` › `updateAttack()` 開頭 + `applyPose()` 眼睛區塊 | `BOSS.flashLead` |
-| BOSS 重擊紅圈 | `entities/Boss.js` › `indicator`、`updateAttack()` 的 `slam` | `BOSS.attacks.slam` |
+| BOSS 重擊紅圈（外圈＋由中心長滿的實心圓） | `entities/Boss.js` › `indicator`、`indicatorFill`、`updateAttack()` 的 `slam` | `BOSS.attacks.slam` |
 | BOSS 暴怒 | `entities/Boss.js` › `takeDamage()` | `BOSS.phase2` |
 | BOSS 重生 | `Game.js` › `updateBossRespawn()` | `BOSS.respawnTime` |
 | 脫離追擊 | 一般怪物：`entities/Enemy.js` 的 `return` 狀態；BOSS：`entities/Boss.js` › `update()` 開頭與 `return` 狀態 | `WORLD.enemyLeash / bossLeash` |
@@ -230,6 +242,8 @@ model、data ──不依賴──▶ 任何其他模組
 
 | 系統 | 邏輯 | 數值 |
 |---|---|---|
+| 玩家 VRM 人物（有 `public/models/player.vrm` 就用，否則用程式人物） | `entities/Player.js` › `loadVrmModel()`（Game 建立玩家後呼叫）→ `entities/vrmModel.js`；每幀 `updatePose()` 先跑 PlayerAnimator，再 `syncVrmPose()` 把虛擬關節換成骨頭轉動 | `vrmModel.js` › `TARGET_HEIGHT` |
+| 身上裝備外觀（武器握手上、防具零件） | `ProgressionSystem.applyStats()` → `Player.setGearLooks(weaponLook, armorLook)` → `setWeaponLook()`、`armorPieces.js` › `setArmorLook()`；掛點 `model.armorSockets` | `data/gearLooks.js` › `ARMOR_LOOKS` |
 | 隨機詞條裝備 | `data/items.js` › `rollItem(level, minRarity)` | `BASES / AFFIXES / RARITY` |
 | 固定詞條裝備 | `data/items.js` › `makeUnique(id)` | `UNIQUE_ITEMS` |
 | 掉落判定 | `systems/ProgressionSystem.js` › `onEnemyKilled()` | `ENEMY_TYPES[].drops`、`BOSS.firstKillDrop` |
@@ -265,18 +279,27 @@ model、data ──不依賴──▶ 任何其他模組
 
 | 系統 | 位置 |
 |---|---|
-| 地形、樹、岩石、石柱、高塔、雲、光源 | `world/world.js` › `buildWorld()` |
+| 樹幹、岩石、石柱、高塔、光源 | `world/world.js` › `buildWorld()` |
+| 天空、霧、遠山 | `world/sky.js` › `buildSky()` |
+| 地面顏色（草色深淺、乾草、土路、營地、廣場石板） | `world/terrain.js` › `TERRAIN_GLSL`（`groundCol`、`pathMask`、`arenaMask`、`bareMask`） |
+| 草地（固定數量、跟著玩家環繞；不長在路、營地、廣場、池塘） | `world/terrain.js` › `buildGrass()`；每幀 `Game.frame()` 呼叫 `world.grass.update()` |
+| 小花 | `world/terrain.js` › `buildFlowers()`（擺放避開 `isBare()`） |
+| 樹冠 | `world/foliage.js` › `buildCanopies()` |
+| 後製（環境光遮蔽、光暈、調色、暗角） | `fx/PostFX.js`；自訂 shader 位置的物件（草、樹冠）用 `terrain.js` › `skipInOverridePasses()` 避開環境光遮蔽的替代材質 |
 | 營地 | `world/camp.js` › `buildCamp()` |
 | 營火閃爍 | `Game.js` › `updateFire()` |
-| 第三人稱鏡頭、滑鼠視角、靈敏度 | `systems/CameraController.js` › `update()` |
+| 第一／第三人稱鏡頭、滑鼠視角、靈敏度、眼睛高度 | `systems/CameraController.js` › `update()` → `updateFirst()`（`EYE`）／`updateThird()`（`THIRD_DIST`）；切換 `toggleMode()`（V 鍵，`game.camera.mode`） |
+| 切換人稱時的顯示 | `Player.updatePose()`（身體與刀光只在第三人稱顯示）、`Game.frame()`（`post.overlayPass` 只在第一人稱畫手臂）、`Hud.jsx` 準心只在第一人稱 |
+| 第一人稱手臂與武器動作 | `entities/ViewModel.js` › `targetPose()`（`REST`、`SWING_POSES`）；武器 `setWeapon()`、護腕 `setArmor()` |
+| 準心 | `ui/Hud.jsx`；樣式 `.crosshair` |
 | 鏡頭震動 | `systems/CameraController.js` › `shake()` |
 | 陰影跟隨玩家 | `systems/CameraController.js` › `update()` 末段 |
 | 滑鼠鎖定、暫停 | `Game.js` › `lockPointer()`、`bindDomEvents()` |
-| 玩家模型 | `entities/playerModel.js` › `buildPlayerModel(opts)` |
+| 玩家／NPC 積木模型（第一人稱下玩家身體隱藏） | `entities/playerModel.js` › `buildPlayerModel(opts)`（`opts.style`、`coat`、`pants`、`hair`、`eyes`） |
 | 玩家動畫 | `entities/PlayerAnimator.js` › `animatePlayer()`、`POSE`、`SWINGS` |
-| 刀光拖尾 | `entities/playerModel.js` › `SwordTrail` |
-| 火花、衝擊波 | `fx/Effects.js` › `sparks()`、`ring()` |
-| 傷害數字 | `fx/Effects.js` › `damageNumber()`；樣式 `.dmg-*` |
+| 刀光拖尾 | `entities/playerModel.js` › `SwordTrail`；第一人稱由 `ViewModel` 畫在手臂場景 |
+| 火花、衝擊波、命中十字閃光、地面煙塵 | `fx/Effects.js` › `sparks()`、`ring()`、`impact()`、`dust()` |
+| 傷害數字（爆擊多「爆擊!」字樣） | `fx/Effects.js` › `damageNumber()`；樣式 `.dmg-*`、`.dmg-tag` |
 | 閃光、受傷暗角 | `fx/Effects.js` › `flash()`、`hurt()` |
 | 中央橫幅 | `fx/Effects.js` › `banner()`；樣式 `.banner-*` |
 | 右側提示訊息 | `fx/Effects.js` › `toast()`；樣式 `.toast` |
@@ -290,7 +313,8 @@ model、data ──不依賴──▶ 任何其他模組
 | 新遊戲／繼續／重生／回到遊戲 | `Game.js` › `newGame()`、`continueGame()`、`respawn()`、`resume()` |
 | 首殺 BOSS、死亡的結束演出 | `Game.js` › `beginEnding()`（首殺由 `bossFirstKill` 事件觸發） |
 | 標題畫面 | `ui/Hud.jsx` › `TitleScreen` |
-| 血條、耐力、經驗、技能欄、BOSS 血條、互動提示 | `ui/Hud.jsx` › `Hud` |
+| 血條、耐力、經驗、技能欄（`SkillSlot`、`QuickSlot`）、互動提示 | `ui/Hud.jsx` › `Hud`；版面：左上自己、右上小地圖＋任務、右下技能 |
+| 小地圖（鏡頭方向朝上；BOSS 戰時縮小、任務追蹤隱藏） | `ui/Minimap.jsx`；資料 `HudSnapshot` 的 `map` |
 | 暫停、死亡、通關畫面 | `ui/Hud.jsx` 底部 |
 | 開啟選單（Tab / C / I） | `Game.js` › `update()` → `openMenu()` |
 | 關閉選單／對話（Tab / Esc） | `ui/Hud.jsx` › `useEffect` 的 `onKey` |
@@ -300,7 +324,7 @@ model、data ──不依賴──▶ 任何其他模組
 | 製作介面 | `ui/CraftPanel.jsx`（資料：`systems/CraftingSystem.js` › `snapshot()`） |
 | 熟練度分頁 | `ui/Menu.jsx` › `SkillsTab`（資料：`systems/ProficiencySystem.js` › `list()`） |
 | 採集進度條、上鉤提示 | `ui/Hud.jsx` 的 `work-box`（資料：`systems/GatheringSystem.js` › `snapshot()`） |
-| 持續效果標籤、快捷欄 E | `ui/Hud.jsx` 的 `buff-row`、`hud-skills` |
+| 持續效果標籤、快捷欄 Q | `ui/Hud.jsx` 的 `buff-row`、`hud-skills` |
 
 ### 4.8 生活技能、熟練度、消耗品
 
@@ -313,8 +337,8 @@ model、data ──不依賴──▶ 任何其他模組
 | 採集點模型與重生 | `entities/GatherNode.js`、`entities/gatherModels.js` | `GATHER_TYPES[].respawn` |
 | 採集點配置 | `systems/GatheringSystem.js` › `constructor()` 依 `WORLD.gatherNodes` 建立 | `data/config.js` › `WORLD.gatherNodes` |
 | 採集、挖礦（讀條） | `systems/GatheringSystem.js` › `start()`、`updateGather()`、`complete()` | `GATHER_TYPES.herb / ore` |
-| 釣魚（等待上鉤、按 F 收竿） | `systems/GatheringSystem.js` › `updateFishing()`、`fail()`、`complete()` | `GATHER_TYPES.pond` |
-| 釣線與浮標 | `systems/GatheringSystem.js` › `buildFishingLine()`、`updateFishingLine()`；釣竿在 `entities/playerModel.js` | — |
+| 釣魚（等待上鉤、按 E 收竿） | `systems/GatheringSystem.js` › `updateFishing()`、`fail()`、`complete()` | `GATHER_TYPES.pond` |
+| 釣線與浮標 | `systems/GatheringSystem.js` › `buildFishingLine()`、`updateFishingLine()`；釣竿在 `entities/ViewModel.js`，竿尖位置 `Player.rodTipWorld()` | — |
 | 採集中斷 | `entities/Player.js` 的 `work` 狀態（移動／攻擊／翻滾／被打）→ `GatheringSystem.update()` 偵測後取消 | — |
 | 採集動畫 | `entities/PlayerAnimator.js` › `case 'work'`（依 `p.workKind`） | — |
 | 製作設施模型與配置 | `entities/CraftStation.js`、`entities/stationModels.js` | `WORLD.stations`、`data/recipes.js` › `STATIONS` |
@@ -322,7 +346,7 @@ model、data ──不依賴──▶ 任何其他模組
 | 鍛造品稀有度與品質 | `data/items.js` › `craftItem()`、`craftRarityWeights()` | `CRAFT_BASES`、`RARITY.legendary` |
 | 裝備分解 | `systems/CraftingSystem.js` › `salvage()`；按鈕在 `ui/Menu.jsx` › `BagTab` | `data/recipes.js` › `SALVAGE` |
 | 使用料理／藥劑 | `systems/ConsumableSystem.js` › `use()` | `data/consumables.js` |
-| 快捷欄（E） | `entities/Player.js`（`KeyE`）→ `ConsumableSystem.useQuick()`；設定在 `setQuick()` | `CONSUMABLE_USE_COOLDOWN` |
+| 快捷欄（Q；預設回復藥水，可換成料理／藥劑） | `entities/Player.js`（`KeyQ`）→ 回復藥水或 `ConsumableSystem.useQuick()`；設定在 `setQuick(id 或 null)` | `CONSUMABLE_USE_COOLDOWN` |
 | 持續效果 | `systems/BuffSystem.js` › `add()`、`update()`、`applyMods()` → `model/Character.js` › `recalc()` 的 `mods` | `CONSUMABLES[].buff` |
 
 ---
@@ -346,11 +370,12 @@ Game.loop()                          requestAnimationFrame
    │  ├─ loot.update()
    │  ├─ effects.update()
    │  ├─ updateBossRespawn()
-   │  └─ (playing) safeZone.update → interaction.update（F 鍵）→ 選單鍵 → 死亡檢查
+   │  └─ (playing) safeZone.update → interaction.update（E 鍵）→ 選單鍵 → 死亡檢查
    ├─ camera.update(realDt)
    ├─ NPC 動作、敵人／NPC 頭上的介面（questSystem.npcMark）
    ├─ updateFire()
-   ├─ renderer.render()
+   ├─ world.grass.update()          草地跟著玩家、隨風擺動
+   ├─ post.render()                 場景 → 環境光遮蔽 → 第一人稱手臂 → 光暈 → 調色
    └─ 每 1/15 秒 emitHud() → buildHudSnapshot() → React
 ```
 
@@ -393,6 +418,9 @@ Game.loop()                          requestAnimationFrame
 
 - `work`：採集、挖礦、釣魚中，`Player.workKind` 記錄是哪一種。移動會回到 `idle`，攻擊或翻滾會直接切換狀態，`GatheringSystem` 發現玩家不在 `work` 就取消採集。
 
+- 第一人稱：除了 `attack` / `skill` / `dodge` / `dead`，身體每幀都轉向視線（`camera.facing()`）。`dodge` 往輸入方向閃，沒有輸入就往後退閃。攻擊的瞄準輔助只找視線前方 50° 內的敵人。
+- 第三人稱：移動時轉向移動方向，翻滾轉向翻滾方向（沒有輸入就往前），格檔轉向附近敵人，瞄準輔助以輸入方向為準、範圍 140°。
+- 畫面上的動作：`entities/ViewModel.js` › `targetPose()` 依狀態決定手臂姿勢；`PlayerAnimator` 仍驅動隱藏的身體模型。
 - 行為：`entities/Player.js` › `update()` 的 `switch`。
 - 動畫：`entities/PlayerAnimator.js` › `animatePlayer()` 的 `switch`。
 - 連擊銜接：在 `cancelAt` 之後，若已預先按下攻擊就接下一段；也可以用閃避或技能取消。
@@ -563,7 +591,7 @@ dormant ──玩家靠近或攻擊它──▶ idle ──▶ chooseAction()
 | 池塘 | 釣魚 | 等 2～5 秒上鉤，0.9 秒內收竿 | 銀鱗魚（30%，Lv 3）或河魚 | 不會釣完 |
 
 - 採集中移動、攻擊、翻滾或被打都會中斷，不會得到東西。
-- 釣魚在「！」出現前按 F 會把魚嚇跑。
+- 釣魚在「！」出現前按 E 會把魚嚇跑。
 
 ### 6.9 製作
 
@@ -639,7 +667,9 @@ dormant ──玩家靠近或攻擊它──▶ idle ──▶ chooseAction()
 | 稀有度機率、詞條範圍 | `data/items.js` | `RARITY.*.weight`、`AFFIXES` |
 | 任務目標與獎勵 | `data/quests.js` | `QUESTS` |
 | 滑鼠靈敏度 | `game/systems/CameraController.js` | `sensitivityX / sensitivityY` |
-| 鏡頭距離 | `game/systems/CameraController.js` | `dist` |
+| 眼睛高度、第三人稱鏡頭距離 | `game/systems/CameraController.js` | `EYE`、`THIRD_DIST` |
+| 第一人稱揮劍姿勢 | `game/entities/ViewModel.js` | `REST`、`SWING_POSES` |
+| 草地密度與範圍 | `game/world/terrain.js` › `buildGrass()` | `count`、`radius` |
 | 揮劍軌跡、待機與格檔姿勢 | `game/entities/PlayerAnimator.js` | `SWINGS`、`POSE` |
 | 輸入緩衝時間 | `game/core/Input.js` | `BUFFER_MS` |
 | 熟練度升級速度 | `data/lifeskills.js` | `PROF_LEVEL.xpToNext`、`COMBAT_XP`、`GATHER_TYPES[].xp`、`RECIPES[].xp` |
@@ -705,7 +735,7 @@ dormant ──玩家靠近或攻擊它──▶ idle ──▶ chooseAction()
 
 1. `entities/Player.js` › `update()`：`input.consume('KeyX')`（單次按下、有緩衝）或 `input.down('KeyX')`（按住）。
 2. 說明加到 `ui/Hud.jsx` › `CONTROLS`。
-3. 目前已使用：WASD、Shift、Space、Q、R、E、F、Tab、C、I、Esc、滑鼠左右鍵。
+3. 目前已使用：WASD、Shift、Space、R T F G（主動技能）、Q（快捷欄）、E（互動）、Tab、C、I、Esc、滑鼠左右鍵。
 
 ### 8.8 新增採集點或採集種類
 
@@ -797,7 +827,7 @@ g.progression.pickUpItem(craftItem('crystal_edge', 10));
 
 ```js
 for (let i = 0; i < 60; i++) g.frame(1 / 60);   // 推進 1 秒
-g.input.pressed.set('KeyF', performance.now()); // 模擬按下 F（測試採集、釣魚）
+g.input.pressed.set('KeyE', performance.now()); // 模擬按下 E（測試互動、採集、釣魚）
 ```
 
 ---
@@ -810,9 +840,11 @@ g.input.pressed.set('KeyF', performance.now()); // 模擬按下 F（測試採集
 - 地上掉落物不存檔（`LootManager.serialize()` 已寫好，尚未接上 `SaveSystem`）。
 - 金錢與商店尚未實作（企畫書「經濟系統」待討論），所以材料與料理只能自己用，不能買賣。
 - 採集點不存檔，重新載入時全部長回來。
-- 消耗品只能從背包或快捷欄 E 使用，快捷欄只有一格。
+- 消耗品只能從背包或快捷欄 Q 使用，快捷欄只有一格（預設放回復藥水）。
 - 主動技能只有旋風斬；熟練度系統已可直接套用到之後新增的技能。
-- 模型都是基本幾何體，之後可換成 VRoid / Mixamo 的 GLB 模型（替換 `entities/playerModel.js`、`entities/bossModel.js`）。
+- 模型都是程式拼的積木風；玩家仍可用 `public/models/player.vrm` 換成 VRM 人物（第三人稱才看得到）。
+- 第三人稱鏡頭不會避開障礙物，貼近帳篷、告示牌時會穿進去。
+- 武器外觀仍是細緻造型，和積木風人物有落差。
 - 舊存檔裡的 `gel`（史萊姆凝膠）載入時會自動換成 `tallow`（`model/Character.js` › `load()`）。
 - 正式版 JS 約 800KB，主要是 Three.js 本身。
 

@@ -1,7 +1,7 @@
 import { PLAYER } from '../../data/config.js';
 
 /**
- * F 鍵互動：找出玩家附近最近的可互動目標，顯示提示，按 F 時交給對應的系統。
+ * E 鍵互動：找出玩家附近最近的可互動目標，顯示提示，按 E 時交給對應的系統。
  *   NPC → DialogSystem.open()
  *   製作設施 → CraftingSystem.open()
  *   採集點 → GatheringSystem.start()
@@ -39,7 +39,7 @@ export class InteractionSystem {
         this.target = c;
       }
     }
-    if (this.target && g.input.consume('KeyF')) this.activate(this.target);
+    if (this.target && g.input.consume('KeyE')) this.activate(this.target);
   }
 
   activate(t) {

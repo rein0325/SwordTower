@@ -205,15 +205,29 @@ function BagTab({ hud, game }) {
           ))}
         </div>
         <h3 className="mt">
-          料理與藥劑<span className="sub">按 E 使用快捷欄的物品</span>
+          料理與藥劑<span className="sub">按 Q 使用快捷欄的物品</span>
         </h3>
         <div className="consumable-list">
+          <div className="consumable">
+            <div>
+              <span style={{ color: '#ff6a7a', fontWeight: 700 }}>回復藥水</span> {hud.potions}/{hud.potionsMax}
+              {!m.consumables.some((c) => c.quick) && <span className="quick-tag">快捷欄 Q</span>}
+              <div className="attr-desc">在營地找嚮導休息可以補滿</div>
+            </div>
+            <div className="consumable-actions">
+              {m.consumables.some((c) => c.quick) && (
+                <button className="btn-small" onClick={() => game.consumables.setQuick(null)}>
+                  設為快捷
+                </button>
+              )}
+            </div>
+          </div>
           {m.consumables.length === 0 && <span className="muted">還沒有料理或藥劑，到營地的營火鍋、調藥桌製作</span>}
           {m.consumables.map((c) => (
             <div key={c.id} className="consumable">
               <div>
                 <span style={{ color: c.color, fontWeight: 700 }}>{c.name}</span> ×{c.n}
-                {c.quick && <span className="quick-tag">快捷欄 E</span>}
+                {c.quick && <span className="quick-tag">快捷欄 Q</span>}
                 <div className="attr-desc">{c.desc}</div>
               </div>
               <div className="consumable-actions">

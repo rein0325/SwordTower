@@ -26,6 +26,13 @@ export class Boss {
     this.indicator.rotation.x = -Math.PI / 2;
     this.indicator.scale.setScalar(BOSS.attacks.slam.radius);
     scene.add(this.indicator);
+    // 警示圈內由中心往外長的實心圓：長滿就是落下的瞬間
+    this.indicatorFill = new THREE.Mesh(
+      new THREE.CircleGeometry(1, 48),
+      new THREE.MeshBasicMaterial({ color: '#ff3b3b', transparent: true, opacity: 0, depthWrite: false })
+    );
+    this.indicatorFill.rotation.x = -Math.PI / 2;
+    scene.add(this.indicatorFill);
 
     this.slamPoint = new THREE.Vector3();
     this.chargeDir = new THREE.Vector3();
@@ -45,6 +52,9 @@ export class Boss {
     this.atk = null;
     this.deadTime = 0;
     this.indicator.material.opacity = 0;
+    this.indicatorFill.material.opacity = 0;
+    this.poise = 0;
+    this.poiseIdle = 0;
     const m = this.model;
     m.root.visible = true;
     m.root.position.copy(this.pos);
@@ -86,6 +96,8 @@ export class Boss {
     if (dt <= 0) return;
     this.stateTime += dt;
     this.hitFlash -= dt;
+    this.poiseIdle += dt;
+    if (this.poiseIdle > BOSS.poise.delay) this.poise = Math.max(0, this.poise - BOSS.poise.decay * dt);
     const p = game.player;
     const dx = p.pos.x - this.pos.x;
     const dz = p.pos.z - this.pos.z;
@@ -241,11 +253,15 @@ export class Boss {
         Object.assign(pose, { rx: -3.0 * k, lx: -3.0 * k, ry: 0, ly: 0, rz: 0.15, lz: -0.15, lean: -0.25 * k, rate: 7 });
         this.indicator.position.copy(this.slamPoint);
         this.indicator.material.opacity = 0.15 + 0.5 * (t / windup) + (pose.eye === 1 ? Math.sin(t * 40) * 0.15 : 0);
+        this.indicatorFill.position.set(this.slamPoint.x, 0.04, this.slamPoint.z);
+        this.indicatorFill.scale.setScalar(Math.max(0.01, BOSS.attacks.slam.radius * (t / windup)));
+        this.indicatorFill.material.opacity = 0.22;
       } else if (t < windup + cfg.active) {
         Object.assign(pose, { rx: -0.9, lx: -0.9, rz: 0.1, lz: -0.1, lean: 0.45, y: -0.3, rate: 35 });
         if (!a.impact) {
           a.impact = true;
           this.indicator.material.opacity = 0;
+          this.indicatorFill.material.opacity = 0;
           game.effects.ring(this.slamPoint, '#ffd08a', cfg.radius, 0.45);
           game.effects.sparks(this.slamPoint.clone().setY(0.4), '#c9b18a', 28, 7);
           game.camera.shake(0.7);
@@ -291,6 +307,7 @@ export class Boss {
   endAttack() {
     this.atk = null;
     this.indicator.material.opacity = 0;
+    this.indicatorFill.material.opacity = 0;
     const [lo, hi] = BOSS.idleTime;
     this.idleDur = (lo + Math.random() * (hi - lo)) * (this.phase2 ? 0.7 : 1);
     this.setState('idle');
@@ -350,6 +367,16 @@ export class Boss {
     if (!this.engaged) this.engage(game);
     this.hp = Math.max(0, this.hp - dmg);
     this.hitFlash = 0.08;
+    // 硬直條：僵直中不累積；集滿就倒地
+    if (this.state !== 'stagger' && this.hp > 0) {
+      this.poise += dmg;
+      this.poiseIdle = 0;
+      if (this.poise >= BOSS.poise.max) {
+        this.stagger();
+        game.effects.banner('守衛失去平衡！', 'parry', 0.9);
+        game.camera.shake(0.5);
+      }
+    }
     if (!this.phase2 && this.hp > 0 && this.hp <= BOSS.maxHp * BOSS.phase2.hpRatio) {
       this.phase2 = true;
       game.effects.banner('守衛暴怒！攻擊變快了', 'warn');
@@ -359,6 +386,7 @@ export class Boss {
     if (this.hp <= 0) {
       this.atk = null;
       this.indicator.material.opacity = 0;
+      this.indicatorFill.material.opacity = 0;
       this.setState('dead');
       game.effects.sparks(new THREE.Vector3(this.pos.x, 2.5, this.pos.z), '#ffe08a', 60, 8);
       game.events.emit('enemyKilled', this);
@@ -367,13 +395,50 @@ export class Boss {
 
   stagger() {
     this.atk = null;
+    this.poise = 0;
     this.indicator.material.opacity = 0;
+    this.indicatorFill.material.opacity = 0;
     this.setState('stagger');
   }
 
-  updateUI() {}
+  /** 頭頂血條：名字、血量（白色殘血）、硬直條；交戰中才顯示 */
+  updateUI(game) {
+    if (!this.bar) {
+      this.bar = document.createElement('div');
+      this.bar.className = 'enemy-bar boss-head';
+      this.bar.innerHTML =
+        `<div class="enemy-label">Lv${this.level} ${this.name}<span class="boss-tag"></span></div>` +
+        '<div class="enemy-track"><div class="trail"></div><div class="fill"></div></div>' +
+        '<div class="poise-row"><div class="poise-track"><div></div></div><span>硬直</span></div>';
+      this.barFill = this.bar.querySelector('.fill');
+      this.barTrail = this.bar.querySelector('.trail');
+      this.barPoise = this.bar.querySelector('.poise-track div');
+      this.barTag = this.bar.querySelector('.boss-tag');
+      game.effects.overlay.appendChild(this.bar);
+    }
+    const show = this.engaged && this.alive && game.state !== 'title';
+    const sp = show ? game.effects.project(this.pos.x, 4.7, this.pos.z) : null;
+    if (!sp) {
+      this.bar.style.display = 'none';
+      return;
+    }
+    this.bar.style.display = 'block';
+    this.bar.style.transform = `translate(${sp.x}px, ${sp.y}px) translate(-50%, -100%)`;
+    const pct = `${(this.hp / BOSS.maxHp) * 100}%`;
+    if (this.barFill.style.width !== pct) {
+      this.barFill.style.width = pct;
+      this.barTrail.style.width = pct; // CSS transition 讓殘血延遲退下
+    }
+    const staggered = this.isStaggered();
+    this.barPoise.style.width = `${staggered ? 100 : Math.min(100, (this.poise / BOSS.poise.max) * 100)}%`;
+    this.bar.classList.toggle('enraged', this.phase2);
+    this.bar.classList.toggle('staggered', staggered);
+    const tag = staggered ? '倒地中' : this.phase2 ? '暴怒' : '';
+    if (this.barTag.textContent !== tag) this.barTag.textContent = tag;
+  }
 
   dispose(scene) {
-    scene.remove(this.model.root, this.indicator);
+    scene.remove(this.model.root, this.indicator, this.indicatorFill);
+    this.bar?.remove();
   }
 }

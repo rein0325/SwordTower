@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CONSUMABLES, CONSUMABLE_USE_COOLDOWN } from '../../data/consumables.js';
 
 /**
- * 使用消耗品（料理、藥劑）：回血、加上持續效果，以及快捷欄（E）。
+ * 使用消耗品（料理、藥劑）：回血、加上持續效果，以及快捷欄（Q）。
  * 數量存在 game.char.consumables，持續效果交給 BuffSystem。
  */
 export class ConsumableSystem {
@@ -41,7 +41,7 @@ export class ConsumableSystem {
     return true;
   }
 
-  /** 快捷鍵 E：使用快捷欄設定的消耗品 */
+  /** 快捷鍵 Q：快捷欄放料理／藥劑時使用它（放回復藥水時由 Player 處理） */
   useQuick() {
     const g = this.game;
     const id = g.char.quickItem;

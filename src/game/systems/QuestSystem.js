@@ -1,3 +1,4 @@
+import { CURRENCY } from '../../data/economy.js';
 import { QUESTS, NPCS } from '../../data/quests.js';
 import { RARITY, makeUnique } from '../../data/items.js';
 import { CONSUMABLES } from '../../data/consumables.js';
@@ -58,6 +59,7 @@ export class QuestSystem {
     for (const [cid, n] of Object.entries(r.consumables || {})) {
       g.char.addConsumable(cid, n);
     }
+    if (r.col) g.progression.addCol(r.col);
     if (r.exp) g.progression.gainExp(r.exp);
     g.effects.toast(`完成任務：${q.name}`, '#ffe27a');
     this.log.refreshCollect(g.char);
@@ -69,6 +71,7 @@ export class QuestSystem {
   describeReward(r) {
     const out = [];
     if (r.exp) out.push(`經驗值 ${r.exp}`);
+    if (r.col) out.push(`${r.col} ${CURRENCY}`);
     if (r.item) {
       const it = makeUnique(r.item);
       out.push(`【${RARITY[it.rarity].name}】${it.name}`);

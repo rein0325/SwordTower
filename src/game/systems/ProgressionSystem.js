@@ -4,6 +4,7 @@ import { RARITY, MATERIALS, rollItem, makeUnique } from '../../data/items.js';
 import { weaponLookOf } from '../../data/weaponLooks.js';
 import { armorLookOf } from '../../data/gearLooks.js';
 import { LEVEL } from '../../data/progression.js';
+import { CURRENCY, killCol } from '../../data/economy.js';
 
 /**
  * 角色成長：經驗與升級、擊殺掉落（材料／裝備）、撿取、能力值套用、
@@ -26,6 +27,7 @@ export class ProgressionSystem {
     const cfg = e.cfg;
     if (!e.isBoss) g.stats.kills++;
     this.gainExp(cfg.exp);
+    this.addCol(killCol(cfg.level, e.isBoss));
 
     for (const m of cfg.drops?.materials || []) {
       if (Math.random() < m.chance) {
@@ -70,6 +72,13 @@ export class ProgressionSystem {
     return gained;
   }
 
+  // ---------- 金錢 ----------
+  addCol(n, silent = false) {
+    if (!n) return;
+    this.char.col += n;
+    if (!silent) this.game.effects.toast(`${n > 0 ? '+' : ''}${n} ${CURRENCY}`, '#ffd76a');
+  }
+
   // ---------- 物品 ----------
   /** 撿取物品；背包滿了回傳 false */
   pickUpItem(item) {
@@ -110,10 +119,16 @@ export class ProgressionSystem {
     this.changed();
   }
 
-  equip(uid) {
+  /** target：飾品要放的格子（acc0～acc4），可省略；失敗回傳錯誤訊息 */
+  equip(uid, target = null) {
     const p = this.game.player;
     const hpRatio = p.hp / this.char.stats.hp;
-    if (!this.char.equip(uid)) return;
+    const res = this.char.equip(uid, target);
+    if (res !== true) {
+      this.game.effects.toast(res, '#ff8a7a');
+      this.game.emitHud();
+      return res;
+    }
     this.applyStats();
     p.hp = Math.round(hpRatio * this.char.stats.hp);
     this.game.audio.blockUp();

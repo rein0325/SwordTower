@@ -28,6 +28,7 @@ export class SaveSystem {
         char: g.char.serialize(),
         quests: g.questLog.serialize(),
         stats: { ...g.stats },
+        explore: g.explore.serialize(),
         savedAt: Date.now(),
       };
       localStorage.setItem(this.key, JSON.stringify(data));
@@ -43,6 +44,7 @@ export class SaveSystem {
     const data = this.read();
     g.char.load(data?.char);
     g.questLog.load(data?.quests);
+    g.explore.load(data?.explore);
     g.stats = { playTime: 0, kills: 0, parries: 0, ...data?.stats };
   }
 

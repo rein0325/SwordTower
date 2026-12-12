@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { drawWaypoints, drawPlayer } from './mapDraw.js';
+import { drawWaypoints, drawPlayer, drawFog } from './mapDraw.js';
 import { MapTiles } from './mapTiles.js';
 
 const SIZE = 170; // 顯示大小（CSS 像素）
@@ -59,6 +59,11 @@ export default function Minimap({ map, compact }) {
     ctx.fillStyle = '#0e1420';
     ctx.fillRect(0, 0, SIZE, SIZE);
     tiles.draw(ctx, m, cx, cz, view * 1.45);
+    // 迷霧：用同一個世界→畫布矩陣，把探索圖蓋在全圖範圍上（高塔內部在圈外，不受影響）
+    if (map.fog) {
+      ctx.setTransform(...m);
+      drawFog(ctx, map.fog.canvas, -st.radius, -st.radius, st.radius * 2, st.radius * 2);
+    }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     // 區域地圖：區外蓋一層暗色

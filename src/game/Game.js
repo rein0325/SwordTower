@@ -40,6 +40,9 @@ import { ZoneSystem } from './systems/ZoneSystem.js';
 import { SpawnSystem } from './systems/SpawnSystem.js';
 import { WaypointSystem } from './systems/WaypointSystem.js';
 import { TowerSystem } from './systems/TowerSystem.js';
+import { ExplorationSystem } from './systems/ExplorationSystem.js';
+import { ShopSystem } from './systems/ShopSystem.js';
+import { SettingsSystem } from './systems/SettingsSystem.js';
 import { buildHudSnapshot } from './systems/HudSnapshot.js';
 
 /**
@@ -101,6 +104,9 @@ export class Game {
     this.gathering = new GatheringSystem(this);
     this.crafting = new CraftingSystem(this);
     this.interaction = new InteractionSystem(this);
+    this.explore = new ExplorationSystem(this); // 地圖迷霧（要在 SaveSystem 之前，讀檔時才接得上）
+    this.shop = new ShopSystem(this);
+    this.settings = new SettingsSystem(this);
     this.saves = new SaveSystem(this);
     this.zones = new ZoneSystem(this);
     this.spawns = new SpawnSystem(this);
@@ -120,7 +126,7 @@ export class Game {
 
     // 流程狀態
     this.state = 'title';
-    this.menuTab = 'character';
+    this.menuTab = 'bag';
     this.listeners = new Set();
     this.hudTimer = 0;
     this.progression.applyStats();
@@ -166,6 +172,7 @@ export class Game {
   newGame() {
     this.char.reset();
     this.questLog.reset();
+    this.explore.reset();
     this.stats = { playTime: 0, kills: 0, parries: 0 };
     this.resetWorld();
     this.startBoot(true);
@@ -198,6 +205,16 @@ export class Game {
       this.effects.toast('先和噴水池旁的嚮導艾琳說話吧（靠近按 E）', '#ffe27a');
       this.effects.toast('廣場東南的工匠街有鍛造台、烹飪爐和調藥桌；按 M 看地圖', '#ffd27a');
     }
+  }
+
+  /** 選單 › 離開遊戲：存檔後回到標題畫面 */
+  exitToTitle() {
+    this.saves.save();
+    this.dialogs.close();
+    this.crafting.close();
+    this.input.clear();
+    if (document.pointerLockElement) document.exitPointerLock();
+    this.setState('title');
   }
 
   /** 從暫停、選單、對話、製作、通關畫面回到遊戲 */
@@ -363,6 +380,7 @@ export class Game {
     this.waypoints.update(dt);
     this.tower.update(dt);
     this.spawns.update(dt);
+    this.explore.update(dt);
 
     if (this.state === 'playing') {
       this.safeZone.update();

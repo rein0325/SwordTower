@@ -3,7 +3,7 @@ import { START_TOWN } from './worldMap.js';
 
 const town = (dx, dz) => [START_TOWN.x + dx, 0, START_TOWN.z + dz]; // 起始之鎮中心為原點
 // objective.kind: kill（target 可為 boar_any / boar / rockboar / boss）或 collect（target 為材料 id）
-// reward：exp / item（UNIQUE_ITEMS id）/ potionsMax / consumables（{ 消耗品 id: 數量 }）
+// reward：exp / col（金錢）/ item（UNIQUE_ITEMS id）/ potionsMax / consumables（{ 消耗品 id: 數量 }）
 
 export const QUESTS = {
   main1: {
@@ -13,7 +13,7 @@ export const QUESTS = {
     giver: 'guide',
     desc: '最近城外的野豬變得很暴躁，連商隊都不敢出城。幫我清理一下吧。',
     objective: { kind: 'kill', target: 'boar_any', count: 6, label: '討伐野豬' },
-    reward: { exp: 80, item: 'guide_coat' },
+    reward: { exp: 80, col: 100, item: 'guide_coat' },
     completeText: '做得好！這件外套是我以前穿的，送給你吧。接下來……就是東北方的守衛了。',
   },
   main2: {
@@ -24,7 +24,7 @@ export const QUESTS = {
     requires: 'main1',
     desc: '沿著東北的大路走到山腳，苔岩守衛守在礦坑隧道前。打倒它，隧道的柵欄才會打開。它的眼睛閃紅光時，就是格檔的時機；雙手高舉的重擊擋不住，記得衝刺閃開。',
     objective: { kind: 'kill', target: 'boss', count: 1, label: '擊敗苔岩守衛' },
-    reward: { exp: 300 },
+    reward: { exp: 300, col: 400 },
     completeText: '你真的辦到了！隧道已經打開，穿過礦坑就是礦工小鎮和東北高地，遠方那座高塔就是迷宮。',
   },
   side1: {
@@ -35,7 +35,7 @@ export const QUESTS = {
     desc: '野豬獸脂是調藥膏的好材料，可以幫我收集 5 份嗎？',
     objective: { kind: 'collect', target: 'tallow', count: 5, label: '野豬獸脂' },
     consume: true,
-    reward: { exp: 50, potionsMax: 1 },
+    reward: { exp: 50, col: 60, potionsMax: 1 },
     completeText: '謝謝！作為回禮，我幫你多準備一瓶藥水。（藥水上限 +1）',
   },
   side2: {
@@ -45,7 +45,7 @@ export const QUESTS = {
     giver: 'guide',
     desc: '東邊出現了背上長滿岩甲的野豬，牠們的衝撞很痛。眼睛閃紅光就是要衝過來了。討伐 3 隻就好，小心點。',
     objective: { kind: 'kill', target: 'rockboar', count: 3, label: '討伐岩甲野豬' },
-    reward: { exp: 90, item: 'wind_charm' },
+    reward: { exp: 90, col: 80, item: 'wind_charm' },
     completeText: '辛苦了。這個護符是商隊留下的謝禮，給你吧。',
   },
   side3: {
@@ -56,7 +56,7 @@ export const QUESTS = {
     desc: '營地附近的草叢長了不少藥草。採 4 株給我，我就教你怎麼用後面的調藥桌。對了，鐵匠留下的鍛造台和營火鍋也都可以自由使用喔。',
     objective: { kind: 'collect', target: 'herb', count: 4, label: '藥草' },
     consume: true,
-    reward: { exp: 40, consumables: { hi_potion: 2 } },
+    reward: { exp: 40, col: 40, consumables: { hi_potion: 2 } },
     completeText: '採得很好！這兩瓶強效回復藥送你。以後自己調藥時，藥草加上野豬獸脂就能做出來了。',
   },
 };
@@ -78,5 +78,14 @@ export const NPCS = [
     greeting: '受傷了嗎？在我這裡休息一下吧，我也能幫你把藥水補滿。',
     quests: ['side3', 'side1'],
     service: 'heal',
+  },
+  {
+    id: 'merchant',
+    name: '情報商 薇拉',
+    pos: town(-6, 20),
+    look: { style: 'guide', coat: '#3a5a8a', coatDark: '#2a4266', pants: '#3a3040', hair: '#d8a040', eyes: '#5a3a2a' },
+    greeting: '收購材料、裝備，也賣各地的地圖情報。沒去過的地方，先看看地圖總不會吃虧吧？',
+    quests: [],
+    service: 'shop',
   },
 ];

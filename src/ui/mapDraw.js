@@ -124,3 +124,13 @@ export function drawPlayer(ctx, x, y, angle, s = 1) {
   ctx.stroke();
   ctx.restore();
 }
+
+/** 迷霧：把探索圖（未探索＝黑）拉伸畫到 (x, y, w, h)，邊緣用平滑放大柔化 */
+export function drawFog(ctx, fogCanvas, x, y, w, h) {
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.globalAlpha = 0.96;
+  ctx.drawImage(fogCanvas, x, y, w, h);
+  ctx.restore();
+}

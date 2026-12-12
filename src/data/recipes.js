@@ -18,6 +18,11 @@ export const RECIPES = [
   { id: 'f_copper_mail', station: 'forge', level: 1, xp: 22, inputs: { copper: 3, tallow: 2 }, output: { equip: 'copper_mail' } },
   { id: 'f_iron_blade', station: 'forge', level: 2, xp: 35, inputs: { iron: 3, copper: 2 }, output: { equip: 'iron_blade' } },
   { id: 'f_iron_plate', station: 'forge', level: 3, xp: 40, inputs: { iron: 4, shard: 2 }, output: { equip: 'iron_plate' } },
+  { id: 'f_copper_helm', station: 'forge', level: 1, xp: 18, inputs: { copper: 2, tallow: 1 }, output: { equip: 'copper_helm' } },
+  { id: 'f_copper_greaves', station: 'forge', level: 1, xp: 20, inputs: { copper: 3 }, output: { equip: 'copper_greaves' } },
+  { id: 'f_pelt_boots', station: 'forge', level: 2, xp: 22, inputs: { pelt: 2, tallow: 1 }, output: { equip: 'pelt_boots' } },
+  { id: 'f_pelt_gloves', station: 'forge', level: 2, xp: 22, inputs: { pelt: 2, fang: 1 }, output: { equip: 'pelt_gloves' } },
+  { id: 'f_fang_earring', station: 'forge', level: 3, xp: 30, inputs: { fang: 3, copper: 1 }, output: { equip: 'fang_earring' } },
   { id: 'f_crystal_charm', station: 'forge', level: 4, xp: 50, inputs: { crystal: 2, iron: 2 }, output: { equip: 'crystal_charm' } },
   { id: 'f_crystal_edge', station: 'forge', level: 5, xp: 70, inputs: { crystal: 3, iron: 4, shard: 3 }, output: { equip: 'crystal_edge' } },
 

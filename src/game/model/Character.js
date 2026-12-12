@@ -1,5 +1,8 @@
 import { BASE_STATS, LEVEL_GROWTH, LEVEL, ATTRIBUTES, START_POTIONS, BAG_SIZE } from '../../data/progression.js';
-import { makeUnique } from '../../data/items.js';
+import { makeUnique, EQUIP_SLOTS, ACC_SLOTS, ACC_KINDS, accKind } from '../../data/items.js';
+import { START_COL } from '../../data/economy.js';
+
+const emptyEquipment = () => Object.fromEntries(EQUIP_SLOTS.map((s) => [s, null]));
 import { PROFICIENCY, PROF_LEVEL } from '../../data/lifeskills.js';
 
 const freshSkills = () => Object.fromEntries(Object.keys(PROFICIENCY).map((id) => [id, { lv: 1, xp: 0 }]));
@@ -16,7 +19,8 @@ export class Character {
     this.exp = 0;
     this.points = 0;
     this.attrs = Object.fromEntries(ATTRIBUTES.map((a) => [a.id, 0]));
-    this.equipment = { weapon: makeUnique('starter_sword'), armor: null, accessory: null };
+    this.equipment = { ...emptyEquipment(), weapon: makeUnique('starter_sword') };
+    this.col = START_COL;
     this.inventory = [];
     this.materials = {};
     this.potionsMax = START_POTIONS;
@@ -87,12 +91,41 @@ export class Character {
     return true;
   }
 
-  equip(uid) {
+  /** 某種飾品目前戴了幾個（except：不算這一格） */
+  accCount(kind, except = null) {
+    return ACC_SLOTS.filter((s) => s !== except && this.equipment[s] && accKind(this.equipment[s]) === kind).length;
+  }
+
+  /**
+   * 飾品要放哪一格：指定格子就檢查上限；沒指定時，該種類已達上限就換掉同種的第一個，否則放第一個空格。
+   * 回傳格子 id，或錯誤訊息 { error }
+   */
+  accTarget(item, target) {
+    const kind = accKind(item);
+    const k = ACC_KINDS[kind];
+    if (target) {
+      if (!ACC_SLOTS.includes(target)) return { error: '這一格不能放飾品' };
+      if (this.accCount(kind, target) >= k.max) return { error: `${k.name}最多只能戴 ${k.max} 個` };
+      return target;
+    }
+    if (this.accCount(kind) >= k.max) return ACC_SLOTS.find((s) => this.equipment[s] && accKind(this.equipment[s]) === kind);
+    const empty = ACC_SLOTS.find((s) => !this.equipment[s]);
+    return empty || { error: '飾品欄已滿（最多 5 個），請先卸下一個飾品' };
+  }
+
+  /** 從背包裝備；target 為飾品格（可省略）。成功回傳 true，失敗回傳錯誤訊息字串 */
+  equip(uid, target = null) {
     const idx = this.inventory.findIndex((i) => i.uid === uid);
-    if (idx < 0) return false;
+    if (idx < 0) return '找不到這件裝備';
     const item = this.inventory[idx];
-    const prev = this.equipment[item.slot];
-    this.equipment[item.slot] = item;
+    let slot = item.slot;
+    if (item.slot === 'accessory') {
+      const t = this.accTarget(item, target);
+      if (t.error) return t.error;
+      slot = t;
+    }
+    const prev = this.equipment[slot];
+    this.equipment[slot] = item;
     this.inventory.splice(idx, 1);
     if (prev) this.inventory.splice(idx, 0, prev);
     this.recalc();
@@ -161,8 +194,8 @@ export class Character {
   }
 
   serialize() {
-    const { name, level, exp, points, attrs, equipment, inventory, materials, potionsMax, consumables, quickItem, skills, flags } = this;
-    return { name, level, exp, points, attrs, equipment, inventory, materials, potionsMax, consumables, quickItem, skills, flags };
+    const { name, level, exp, points, attrs, equipment, inventory, materials, potionsMax, consumables, quickItem, skills, flags, col } = this;
+    return { name, level, exp, points, attrs, equipment, inventory, materials, potionsMax, consumables, quickItem, skills, flags, col };
   }
 
   load(d) {
@@ -173,7 +206,14 @@ export class Character {
     this.exp = d.exp ?? 0;
     this.points = d.points ?? 0;
     this.attrs = { ...this.attrs, ...d.attrs };
-    this.equipment = { ...this.equipment, ...d.equipment };
+    // 舊存檔：只有一格飾品（accessory）→ 放到第一個飾品格
+    const eq = { ...d.equipment };
+    if ('accessory' in eq) {
+      eq.acc0 = eq.acc0 || eq.accessory;
+      delete eq.accessory;
+    }
+    this.equipment = { ...emptyEquipment(), ...eq };
+    this.col = d.col ?? START_COL;
     this.inventory = d.inventory ?? [];
     this.materials = d.materials ?? {};
     // 舊存檔：史萊姆凝膠改為野豬獸脂

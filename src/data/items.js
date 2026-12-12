@@ -23,7 +23,26 @@ export function rarityClass(rarity, kind = 'text') {
   return RARITY[rarity]?.rainbow ? `rainbow-${kind}` : '';
 }
 
-export const SLOT_NAMES = { weapon: '武器', armor: '防具', accessory: '飾品' };
+// 裝備欄（共 11 格）：武器 1 ＋ 防具 5（固定部位）＋ 飾品 5（耳環、戒指、手環、項鍊混放，各有上限）
+// 防具的身體部位沿用舊的 slot id 'armor'。
+export const SLOT_NAMES = { weapon: '武器', head: '頭部', armor: '身體', legs: '褲子', feet: '鞋子', hands: '手套', accessory: '飾品' };
+export const ARMOR_SLOTS = ['head', 'armor', 'legs', 'feet', 'hands'];
+export const ACC_SLOTS = ['acc0', 'acc1', 'acc2', 'acc3', 'acc4'];
+export const EQUIP_SLOTS = ['weapon', ...ARMOR_SLOTS, ...ACC_SLOTS];
+export const ACC_KINDS = {
+  earring: { name: '耳環', max: 2 },
+  ring: { name: '戒指', max: 2 },
+  bracelet: { name: '手環', max: 2 },
+  necklace: { name: '項鍊', max: 1 },
+};
+/** 飾品種類：底材上的 kind；舊存檔沒有 kind 時查底材，查不到就算項鍊 */
+export function accKind(item) {
+  return item.kind || BASES.find((b) => b.id === item.key)?.kind || CRAFT_BASES[item.key]?.kind || UNIQUE_ITEMS[item.key]?.kind || 'necklace';
+}
+/** 裝備欄位的顯示名稱（飾品顯示種類） */
+export function slotLabel(item) {
+  return item.slot === 'accessory' ? ACC_KINDS[accKind(item)].name : SLOT_NAMES[item.slot];
+}
 
 export const STATS = {
   hp: { name: '生命上限' },
@@ -47,9 +66,19 @@ export const BASES = [
   { id: 'knight_sword', slot: 'weapon', name: '騎士長劍', level: 3, stats: { atk: 11 } },
   { id: 'leather_coat', slot: 'armor', name: '皮革外套', level: 1, stats: { def: 5, hp: 10 } },
   { id: 'chain_coat', slot: 'armor', name: '鎖子甲外衣', level: 3, stats: { def: 10, hp: 22 } },
-  { id: 'copper_ring', slot: 'accessory', name: '銅戒指', level: 1, stats: { crit: 0.03 } },
-  { id: 'hunter_charm', slot: 'accessory', name: '獵人護符', level: 2, stats: { critDmg: 0.15 } },
-  { id: 'green_pendant', slot: 'accessory', name: '翠綠墜飾', level: 3, stats: { hp: 25, stamina: 10 } },
+  { id: 'leather_cap', slot: 'head', name: '皮革帽', level: 1, stats: { def: 3, hp: 6 } },
+  { id: 'iron_helm', slot: 'head', name: '鐵盔', level: 3, stats: { def: 6, hp: 12 } },
+  { id: 'cloth_pants', slot: 'legs', name: '旅人布褲', level: 1, stats: { def: 3, stamina: 5 } },
+  { id: 'chain_greaves', slot: 'legs', name: '鎖子護腿', level: 3, stats: { def: 6, hp: 10 } },
+  { id: 'leather_boots', slot: 'feet', name: '皮靴', level: 1, stats: { def: 2, stamina: 8 } },
+  { id: 'iron_boots', slot: 'feet', name: '鐵靴', level: 3, stats: { def: 5, hp: 8 } },
+  { id: 'leather_gloves', slot: 'hands', name: '皮手套', level: 1, stats: { def: 2, crit: 0.02 } },
+  { id: 'iron_gauntlets', slot: 'hands', name: '鐵護手', level: 3, stats: { def: 4, atk: 2 } },
+  { id: 'copper_ring', slot: 'accessory', kind: 'ring', name: '銅戒指', level: 1, stats: { crit: 0.03 } },
+  { id: 'bone_bracelet', slot: 'accessory', kind: 'bracelet', name: '獸骨手環', level: 1, stats: { atk: 2 } },
+  { id: 'hunter_charm', slot: 'accessory', kind: 'earring', name: '獵人耳飾', level: 2, stats: { critDmg: 0.15 } },
+  { id: 'green_pendant', slot: 'accessory', kind: 'necklace', name: '翠綠墜飾', level: 3, stats: { hp: 25, stamina: 10 } },
+  { id: 'silver_ring', slot: 'accessory', kind: 'ring', name: '銀戒指', level: 3, stats: { critDmg: 0.12 } },
 ];
 
 // 鍛造專用底材（不會從怪物身上掉落），配方在 data/recipes.js
@@ -58,7 +87,12 @@ export const CRAFT_BASES = {
   copper_mail: { slot: 'armor', name: '銅片護甲', stats: { def: 7, hp: 15 } },
   iron_blade: { slot: 'weapon', name: '精鐵單手劍', stats: { atk: 14 } },
   iron_plate: { slot: 'armor', name: '精鐵胸甲', stats: { def: 13, hp: 30 } },
-  crystal_charm: { slot: 'accessory', name: '魔晶護符', stats: { crit: 0.05, critDmg: 0.2 } },
+  copper_helm: { slot: 'head', name: '銅盔', stats: { def: 4, hp: 8 } },
+  copper_greaves: { slot: 'legs', name: '銅片護腿', stats: { def: 4, hp: 8 } },
+  pelt_boots: { slot: 'feet', name: '狼皮靴', stats: { def: 3, stamina: 10 } },
+  pelt_gloves: { slot: 'hands', name: '狼皮手套', stats: { def: 2, crit: 0.02 } },
+  fang_earring: { slot: 'accessory', kind: 'earring', name: '狼牙耳環', stats: { critDmg: 0.1 } },
+  crystal_charm: { slot: 'accessory', kind: 'bracelet', name: '魔晶手環', stats: { crit: 0.05, critDmg: 0.2 } },
   crystal_edge: { slot: 'weapon', name: '魔晶之刃', stats: { atk: 22, crit: 0.03 } },
 };
 
@@ -77,7 +111,7 @@ export const AFFIXES = [
 export const UNIQUE_ITEMS = {
   starter_sword: { name: '練習用單手劍', slot: 'weapon', rarity: 'common', stats: { atk: 3 }, desc: '營地借給新手冒險者的劍。' },
   guide_coat: { name: '嚮導的旅行外套', slot: 'armor', rarity: 'rare', stats: { def: 9, hp: 30, stamina: 10 }, desc: '嚮導艾琳年輕時穿過的外套，口袋裡還有一張舊地圖。' },
-  wind_charm: { name: '疾風護符', slot: 'accessory', rarity: 'rare', stats: { aspd: 0.1, crit: 0.04 }, desc: '掛在身上時，揮劍好像變輕了。' },
+  wind_charm: { name: '疾風護符', slot: 'accessory', kind: 'necklace', rarity: 'rare', stats: { aspd: 0.1, crit: 0.04 }, desc: '掛在身上時，揮劍好像變輕了。' },
   rustfang: { name: '鏽牙', slot: 'weapon', rarity: 'legendary', stats: { atk: 46, crit: 0.08, critDmg: 0.45, hp: 60 }, desc: '鏽牙領主葛倫多的鋸齒大刀重新鍛打而成，刀背的鏽紋怎麼磨都磨不掉。' },
   moss_blade: { name: '苔岩之刃', slot: 'weapon', rarity: 'epic', stats: { atk: 24, crit: 0.06, critDmg: 0.3 }, desc: '以守衛核心碎片製成的劍，劍身是帶著苔紋的翠綠岩石。' },
 };
@@ -107,6 +141,7 @@ const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(
 export function makeUnique(id) {
   const u = UNIQUE_ITEMS[id];
   const item = { uid: uid(), key: id, name: u.name, slot: u.slot, rarity: u.rarity, stats: { ...u.stats }, desc: u.desc, fixed: true };
+  if (u.kind) item.kind = u.kind;
   if (u.slot === 'weapon') item.look = rollWeaponLook(id, u.rarity);
   return item;
 }
@@ -137,6 +172,7 @@ function buildRandomItem(key, base, rarity, quality = 1) {
     stats[a.stat] = roundStat(a.stat, (a.min + Math.random() * (a.max - a.min)) * quality);
   }
   const item = { uid: uid(), key, name: base.name, slot: base.slot, rarity, stats, fixed: false };
+  if (base.kind) item.kind = base.kind;
   // 武器在誕生時就決定外觀（data/weaponLooks.js），之後跟著存檔
   if (base.slot === 'weapon') item.look = rollWeaponLook(key, rarity);
   return item;

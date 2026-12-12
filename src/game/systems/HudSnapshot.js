@@ -1,5 +1,5 @@
 import { PLAYER } from '../../data/config.js';
-import { MATERIALS } from '../../data/items.js';
+import { MATERIALS, ACC_KINDS } from '../../data/items.js';
 import { CONSUMABLES } from '../../data/consumables.js';
 import { ATTRIBUTES } from '../../data/progression.js';
 
@@ -17,6 +17,7 @@ export function buildHudSnapshot(g) {
     state: g.state,
     view: g.camera.mode, // 'first' / 'third'
     hasSave: g.saves.hasSave,
+    col: c.col,
     boot: g.state === 'boot' ? g.boot : null,
     playerName: c.name,
     // 玩家
@@ -44,6 +45,8 @@ export function buildHudSnapshot(g) {
     // 小地圖、大地圖：static 是固定的地圖資料（同一個物件），其餘每次更新
     map: {
       static: g.mapData,
+      fog: g.explore, // 迷霧（canvas＋version）
+      fogVersion: g.explore.version,
       zone: g.zones.info?.name || '',
       x: p.pos.x,
       z: p.pos.z,
@@ -77,9 +80,12 @@ export function buildHudSnapshot(g) {
       quests: g.questSystem.all(),
       consumables: g.consumables.list(),
       skills: g.proficiency.list(),
+      accCounts: Object.fromEntries(Object.keys(ACC_KINDS).map((k) => [k, c.accCount(k)])),
+      settings: g.settings.snapshot(),
     };
   }
   if (g.state === 'dialog') snap.dialog = g.dialogs.current;
   if (g.state === 'craft') snap.craft = g.crafting.snapshot();
+  if (g.state === 'shop') snap.shop = g.shop.snapshot();
   return snap;
 }

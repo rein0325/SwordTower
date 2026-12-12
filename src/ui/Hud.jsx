@@ -4,6 +4,7 @@ import CraftPanel from './CraftPanel.jsx';
 import WorldMap from './WorldMap.jsx';
 import Minimap from './Minimap.jsx';
 import BootSequence from './BootSequence.jsx';
+import ShopPanel from './ShopPanel.jsx';
 
 const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
@@ -31,7 +32,7 @@ const CONTROLS = [
   ['Q', '快捷欄（預設回復藥水）'],
   ['E', '互動：對話、採集、挖礦、釣魚、製作、傳送石'],
   ['M', '大地圖'],
-  ['Tab', '角色 / 背包 / 熟練度 / 任務'],
+  ['Tab / C / I', '選單：裝備、背包、熟練度、任務、地圖、設定'],
   ['Esc', '暫停'],
 ];
 
@@ -138,7 +139,7 @@ export default function Hud({ hud, game }) {
       if (s === 'menu' && ['Escape', 'Tab', 'KeyC', 'KeyI'].includes(e.code)) {
         e.preventDefault();
         game.current.resume();
-      } else if ((s === 'dialog' || s === 'craft') && e.code === 'Escape') {
+      } else if ((s === 'dialog' || s === 'craft' || s === 'shop') && e.code === 'Escape') {
         game.current.resume();
       } else if (s === 'map' && ['Escape', 'KeyM'].includes(e.code)) {
         game.current.resume();
@@ -216,6 +217,7 @@ export default function Hud({ hud, game }) {
       {hud.state === 'dialog' && <Dialog hud={hud} game={g()} />}
       {hud.state === 'map' && <WorldMap map={hud.map} onClose={() => g()?.resume()} />}
       {hud.state === 'craft' && hud.craft && <CraftPanel craft={hud.craft} game={g()} />}
+      {hud.state === 'shop' && hud.shop && <ShopPanel shop={hud.shop} game={g()} />}
 
       {hud.state === 'paused' && (
         <div className="screen">

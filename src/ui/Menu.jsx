@@ -1,15 +1,21 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { RARITY, SLOT_NAMES, STATS, STAT_ORDER, formatStat, rarityClass } from '../data/items.js';
+import { RARITY, SLOT_NAMES, STATS, STAT_ORDER, ARMOR_SLOTS, ACC_SLOTS, ACC_KINDS, accKind, slotLabel, formatStat, rarityClass } from '../data/items.js';
+import { CURRENCY } from '../data/economy.js';
+import { WorldMapCanvas } from './WorldMap.jsx';
 import { weaponLookOf, describeWeaponLook } from '../data/weaponLooks.js';
 import { BAG_SIZE } from '../data/progression.js';
 import { PROFICIENCY_GROUPS } from '../data/lifeskills.js';
 
+// 右邊的選單列表
 const TABS = [
-  ['character', '角色'],
+  ['weapon', '裝備武器'],
   ['bag', '背包'],
-  ['skills', '熟練度'],
+  ['skills', '技能熟練度'],
   ['quests', '任務'],
+  ['map', '地圖'],
+  ['settings', '設定'],
+  ['exit', '離開遊戲'],
 ];
 
 function ItemName({ item }) {
@@ -50,7 +56,7 @@ function ItemCard({ item, compare, actions }) {
         <ItemName item={item} />
       </div>
       <div className="item-meta">
-        {r.name} · {SLOT_NAMES[item.slot]} · {item.fixed ? '固定詞條' : '隨機詞條'}
+        {r.name} · {slotLabel(item)} · {item.fixed ? '固定詞條' : '隨機詞條'}
         {item.crafted && ' · 玩家製作'}
       </div>
       {item.slot === 'weapon' && <div className="item-look">外觀：{describeWeaponLook(weaponLookOf(item))}</div>}
@@ -62,70 +68,10 @@ function ItemCard({ item, compare, actions }) {
   );
 }
 
-function CharacterTab({ hud, game }) {
-  const m = hud.menu;
-  return (
-    <div className="tab-body two-col">
-      <section>
-        <h3>
-          等級 {hud.level}
-          <span className="sub">
-            經驗 {hud.exp} / {hud.expNext}
-          </span>
-        </h3>
-        <div className="xp-track">
-          <div style={{ width: `${(hud.exp / hud.expNext) * 100}%` }} />
-        </div>
-        <h3 className="mt">
-          屬性點
-          <span className={`points ${hud.points ? 'has' : ''}`}>剩餘 {hud.points}</span>
-        </h3>
-        <div className="attr-list">
-          {m.attrs.map((a) => (
-            <div key={a.id} className="attr-row">
-              <div>
-                <div className="attr-name">
-                  {a.name} <b>{a.value}</b>
-                </div>
-                <div className="attr-desc">每點：{a.desc}</div>
-              </div>
-              <button className="btn-small" disabled={!hud.points} onClick={() => game.progression.allocate(a.id)}>
-                ＋
-              </button>
-            </div>
-          ))}
-        </div>
-      </section>
-      <section>
-        <h3>能力值</h3>
-        <div className="stat-table">
-          {STAT_ORDER.map((k) => (
-            <div key={k} className="stat-line">
-              <span>{STATS[k].name}</span>
-              <b>{k === 'critDmg' ? formatStat(k, 1 + m.stats[k]) : formatStat(k, m.stats[k])}</b>
-            </div>
-          ))}
-          <div className="stat-line">
-            <span>藥水上限</span>
-            <b>{hud.potionsMax}</b>
-          </div>
-        </div>
-        <h3 className="mt">裝備中</h3>
-        {Object.keys(SLOT_NAMES).map((slot) => (
-          <div key={slot} className="stat-line">
-            <span>{SLOT_NAMES[slot]}</span>
-            <b>{m.equipment[slot] ? <ItemName item={m.equipment[slot]} /> : '—'}</b>
-          </div>
-        ))}
-      </section>
-    </div>
-  );
-}
-
 /** 裝備縮圖（game.itemIcons 拍的 3D 外觀），不支援時退回文字圖示 */
 function ItemIcon({ item, game }) {
   const src = game.itemIcons.get(item);
-  if (!src) return <span className="bag-icon">{{ weapon: '劍', armor: '甲', accessory: '飾' }[item.slot]}</span>;
+  if (!src) return <span className="bag-icon">{SLOT_ICON[item.slot] || '裝'}</span>;
   return <img className="item-thumb" src={src} alt={item.name} draggable={false} />;
 }
 
@@ -145,14 +91,15 @@ function ItemTooltip({ hover }) {
 
 const isMythic = (item) => !!RARITY[item.rarity]?.rainbow;
 
-function BagTab({ hud, game }) {
-  const m = hud.menu;
-  const [sel, setSel] = useState(null); // 點一下固定選取：{ from: 'bag'|'equip', uid|slot }
-  const [hover, setHover] = useState(null); // 滑鼠移上：{ item, x, y }
-  const selected = sel?.from === 'bag' ? m.inventory.find((i) => i.uid === sel.uid) : sel?.from === 'equip' ? m.equipment[sel.slot] : null;
-  const current = sel?.from === 'bag' && selected ? m.equipment[selected.slot] : null;
-  const slots = Array.from({ length: BAG_SIZE }, (_, i) => m.inventory[i] || null);
-  const hoverProps = (it) =>
+const SLOT_ICON = { weapon: '劍', head: '頭', armor: '甲', legs: '褲', feet: '鞋', hands: '手', accessory: '飾' };
+
+/** 角色示意圖左右兩排的格子：左邊防具、右邊飾品 */
+const LEFT_SLOTS = ARMOR_SLOTS;
+
+/** 滑鼠移上顯示屬性小卡 */
+function useHover() {
+  const [hover, setHover] = useState(null);
+  const props = (it) =>
     it
       ? {
           onMouseEnter: (e) => setHover({ item: it, x: e.clientX, y: e.clientY }),
@@ -160,50 +107,258 @@ function BagTab({ hud, game }) {
           onMouseLeave: () => setHover(null),
         }
       : {};
+  return [hover, props, setHover];
+}
 
+/** 一個裝備格 */
+function EquipSlot({ slot, label, item, game, sel, onPick, hoverProps }) {
+  const r = item ? RARITY[item.rarity] : null;
+  return (
+    <button
+      className={`cs-slot ${sel ? 'sel' : ''} ${item ? rarityClass(item.rarity, 'border') : 'empty'}`}
+      style={item ? { borderColor: r.color } : null}
+      onClick={() => onPick(slot)}
+      {...hoverProps(item)}
+    >
+      <div className="cs-thumb">{item ? <ItemIcon item={item} game={game} /> : <span className="cs-ghost">{label.slice(0, 1)}</span>}</div>
+      <div className="cs-text">
+        <div className="cs-label">{label}</div>
+        <div className="cs-name">{item ? <ItemName item={item} /> : '（空）'}</div>
+      </div>
+    </button>
+  );
+}
+
+/** 2D 人形剪影 */
+function Silhouette() {
+  return (
+    <svg className="cs-figure" viewBox="0 0 120 260" aria-hidden="true">
+      <defs>
+        <linearGradient id="csg" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#6fd3ff" stopOpacity="0.45" />
+          <stop offset="1" stopColor="#6fd3ff" stopOpacity="0.08" />
+        </linearGradient>
+      </defs>
+      <g fill="url(#csg)" stroke="#9fe2ff" strokeWidth="1.5" strokeLinejoin="round">
+        <rect x="42" y="8" width="36" height="38" rx="10" />
+        <rect x="52" y="46" width="16" height="8" />
+        <path d="M30 56 H90 L94 130 H26 Z" />
+        <path d="M30 58 L16 62 L8 132 L20 134 L28 80 Z" />
+        <path d="M90 58 L104 62 L112 132 L100 134 L92 80 Z" />
+        <rect x="4" y="132" width="18" height="16" rx="5" />
+        <rect x="98" y="132" width="18" height="16" rx="5" />
+        <path d="M30 130 H90 L88 226 H64 L60 150 L56 226 H32 Z" />
+        <rect x="28" y="226" width="30" height="16" rx="5" />
+        <rect x="62" y="226" width="30" height="16" rx="5" />
+      </g>
+    </svg>
+  );
+}
+
+/** 左邊：角色示意圖＋10 個裝備格（武器另外一格）＋數值 */
+function CharacterPanel({ hud, game, sel, onPick, hoverProps }) {
+  const m = hud.menu;
+  const eq = m.equipment;
+  const isSel = (slot) => sel?.from === 'equip' && sel.slot === slot;
+  return (
+    <aside className="cs-panel">
+      <div className="cs-head">
+        <div className="cs-who">
+          {hud.playerName || '劍士'} <span>Lv {hud.level}</span>
+        </div>
+        <div className="cs-col">
+          {hud.col} <small>{CURRENCY}</small>
+        </div>
+      </div>
+      <div className="xp-track">
+        <div style={{ width: `${(hud.exp / hud.expNext) * 100}%` }} />
+      </div>
+      <div className="cs-doll">
+        <div className="cs-col-slots">
+          {LEFT_SLOTS.map((slot) => (
+            <EquipSlot key={slot} slot={slot} label={SLOT_NAMES[slot]} item={eq[slot]} game={game} sel={isSel(slot)} onPick={onPick} hoverProps={hoverProps} />
+          ))}
+        </div>
+        <div className="cs-center">
+          <Silhouette />
+          <EquipSlot slot="weapon" label="武器" item={eq.weapon} game={game} sel={isSel('weapon')} onPick={onPick} hoverProps={hoverProps} />
+        </div>
+        <div className="cs-col-slots">
+          {ACC_SLOTS.map((slot) => (
+            <EquipSlot
+              key={slot}
+              slot={slot}
+              label={eq[slot] ? slotLabel(eq[slot]) : '飾品'}
+              item={eq[slot]}
+              game={game}
+              sel={isSel(slot)}
+              onPick={onPick}
+              hoverProps={hoverProps}
+            />
+          ))}
+        </div>
+      </div>
+      <div className="cs-acc-limits">
+        {Object.entries(ACC_KINDS).map(([k, v]) => (
+          <span key={k} className={m.accCounts[k] >= v.max ? 'full' : ''}>
+            {v.name} {m.accCounts[k]}/{v.max}
+          </span>
+        ))}
+      </div>
+      <div className="cs-stats">
+        <div className="stat-table">
+          {STAT_ORDER.map((k) => (
+            <div key={k} className="stat-line">
+              <span>{STATS[k].name}</span>
+              <b>{k === 'critDmg' ? formatStat(k, 1 + m.stats[k]) : formatStat(k, m.stats[k])}</b>
+            </div>
+          ))}
+          <div className="stat-line">
+            <span>藥水上限</span>
+            <b>{hud.potionsMax}</b>
+          </div>
+        </div>
+        <div className="cs-attrs">
+          <div className="cs-attr-head">
+            屬性點 <span className={`points ${hud.points ? 'has' : ''}`}>剩餘 {hud.points}</span>
+          </div>
+          {m.attrs.map((a) => (
+            <div key={a.id} className="cs-attr" title={`每點：${a.desc}`}>
+              <span>{a.name}</span>
+              <b>{a.value}</b>
+              <button className="btn-small" disabled={!hud.points} onClick={() => game.progression.allocate(a.id)}>
+                ＋
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
+    </aside>
+  );
+}
+
+/** 選取裝備後的詳細資料與操作（背包頁、武器頁共用） */
+function ItemDetail({ hud, game, sel, setSel }) {
+  const m = hud.menu;
+  const selected = sel?.from === 'bag' ? m.inventory.find((i) => i.uid === sel.uid) : sel?.from === 'equip' ? m.equipment[sel.slot] : null;
+  if (sel?.from === 'equip' && !selected) {
+    return <div className="muted center">「{sel.slot.startsWith('acc') ? '飾品' : SLOT_NAMES[sel.slot]}」目前沒有裝備。到背包點一件裝備就能換上。</div>;
+  }
+  if (!selected) return <div className="muted center">點角色示意圖上的格子，或背包裡的裝備，就能看屬性、比較、換裝</div>;
+
+  if (sel.from === 'equip') {
+    return (
+      <ItemCard
+        item={selected}
+        actions={
+          <button
+            className="btn-small"
+            disabled={m.inventory.length >= BAG_SIZE}
+            onClick={() => {
+              game.progression.unequip(sel.slot);
+              setSel(null);
+            }}
+          >
+            卸下
+          </button>
+        }
+      />
+    );
+  }
+
+  // 背包裡的裝備：和同部位比較；飾品和同種類比較（沒戴同種就和選取中的飾品格比）
+  const accSel = sel.target && m.equipment[sel.target];
+  const current =
+    selected.slot === 'accessory'
+      ? accSel || ACC_SLOTS.map((s) => m.equipment[s]).find((it) => it && accKind(it) === accKind(selected)) || null
+      : m.equipment[selected.slot];
+  return (
+    <>
+      <div className="compare-label">選取的裝備</div>
+      <ItemCard
+        item={selected}
+        compare={current}
+        actions={
+          <>
+            <button
+              className="btn-small primary"
+              onClick={() => {
+                const res = game.progression.equip(selected.uid, sel.target || null);
+                if (res === undefined || res === true) setSel(null);
+              }}
+            >
+              {current ? '換上' : '裝備'}
+            </button>
+            {isMythic(selected) ? (
+              <div className="salvage-note">神話武器無法分解或丟棄</div>
+            ) : (
+              <>
+                <button
+                  className="btn-small"
+                  onClick={() => {
+                    game.crafting.salvage(selected.uid);
+                    setSel(null);
+                  }}
+                >
+                  分解
+                </button>
+                <button
+                  className="btn-small danger"
+                  onClick={() => {
+                    game.progression.discard(selected.uid);
+                    setSel(null);
+                  }}
+                >
+                  丟棄
+                </button>
+                <div className="salvage-note">分解可得：{game.crafting.salvagePreview(selected.rarity)}</div>
+              </>
+            )}
+          </>
+        }
+      />
+      {sel.target && <div className="muted mt">會放進飾品第 {+sel.target.slice(3) + 1} 格</div>}
+      <div className="compare-label mt">目前使用中的{slotLabel(selected)}</div>
+      {current ? <ItemCard item={current} /> : <div className="muted">這個部位目前沒有裝備，可以直接裝上。</div>}
+    </>
+  );
+}
+
+/** 背包格子；filter 可只顯示某些裝備 */
+function BagGrid({ hud, game, sel, setSel, hoverProps, filter }) {
+  const m = hud.menu;
+  const list = filter ? m.inventory.filter(filter) : m.inventory;
+  const count = filter ? Math.max(list.length, 8) : BAG_SIZE;
+  const slots = Array.from({ length: count }, (_, i) => list[i] || null);
+  return (
+    <div className="bag-grid">
+      {slots.map((it, i) => (
+        <button
+          key={it ? it.uid : `e${i}`}
+          className={`bag-slot ${it ? rarityClass(it.rarity, 'border') : 'empty'} ${sel?.from === 'bag' && sel.uid === it?.uid ? 'sel' : ''}`}
+          style={it ? { borderColor: RARITY[it.rarity].color, background: `radial-gradient(circle at 50% 40%, ${RARITY[it.rarity].color}33, #ffffff08 70%)` } : null}
+          onClick={() => it && setSel({ from: 'bag', uid: it.uid, target: sel?.from === 'equip' && sel.slot.startsWith('acc') && it.slot === 'accessory' ? sel.slot : sel?.target })}
+          {...hoverProps(it)}
+        >
+          {it && <ItemIcon item={it} game={game} />}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function BagPage({ hud, game, sel, setSel, hoverProps }) {
+  const m = hud.menu;
   return (
     <div className="tab-body bag-layout">
       <section>
-        <h3>裝備欄</h3>
-        <div className="equip-row">
-          {Object.entries(SLOT_NAMES).map(([slot, name]) => {
-            const it = m.equipment[slot];
-            return (
-              <button
-                key={slot}
-                className={`equip-slot ${sel?.from === 'equip' && sel.slot === slot ? 'sel' : ''} ${it ? rarityClass(it.rarity, 'border') : ''}`}
-                style={it ? { borderColor: RARITY[it.rarity].color } : null}
-                onClick={() => it && setSel({ from: 'equip', slot })}
-                {...hoverProps(it)}
-              >
-                <div className="equip-thumb">{it && <ItemIcon item={it} game={game} />}</div>
-                <div>
-                  <div className="equip-label">{name}</div>
-                  <div className="equip-name">{it ? <ItemName item={it} /> : '（空）'}</div>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-        <h3 className="mt">
+        <h3>
           背包
           <span className="sub">
             {m.inventory.length} / {BAG_SIZE}　滑鼠移上看屬性，點一下與目前裝備比較
           </span>
         </h3>
-        <div className="bag-grid">
-          {slots.map((it, i) => (
-            <button
-              key={it ? it.uid : `e${i}`}
-              className={`bag-slot ${it ? rarityClass(it.rarity, 'border') : 'empty'} ${sel?.from === 'bag' && sel.uid === it?.uid ? 'sel' : ''}`}
-              style={it ? { borderColor: RARITY[it.rarity].color, background: `radial-gradient(circle at 50% 40%, ${RARITY[it.rarity].color}33, #ffffff08 70%)` } : null}
-              onClick={() => it && setSel({ from: 'bag', uid: it.uid })}
-              {...hoverProps(it)}
-            >
-              {it && <ItemIcon item={it} game={game} />}
-            </button>
-          ))}
-        </div>
+        <BagGrid hud={hud} game={game} sel={sel} setSel={setSel} hoverProps={hoverProps} />
         <h3 className="mt">
           料理與藥劑<span className="sub">按 Q 使用快捷欄的物品</span>
         </h3>
@@ -212,7 +367,7 @@ function BagTab({ hud, game }) {
             <div>
               <span style={{ color: '#ff6a7a', fontWeight: 700 }}>回復藥水</span> {hud.potions}/{hud.potionsMax}
               {!m.consumables.some((c) => c.quick) && <span className="quick-tag">快捷欄 Q</span>}
-              <div className="attr-desc">在營地找嚮導休息可以補滿</div>
+              <div className="attr-desc">找城鎮的藥師休息可以補滿</div>
             </div>
             <div className="consumable-actions">
               {m.consumables.some((c) => c.quick) && (
@@ -222,7 +377,6 @@ function BagTab({ hud, game }) {
               )}
             </div>
           </div>
-          {m.consumables.length === 0 && <span className="muted">還沒有料理或藥劑，到營地的營火鍋、調藥桌製作</span>}
           {m.consumables.map((c) => (
             <div key={c.id} className="consumable">
               <div>
@@ -254,76 +408,98 @@ function BagTab({ hud, game }) {
         </div>
       </section>
       <section className="detail">
-        {!selected && <div className="muted center">滑鼠移到裝備上可以看屬性，點一下就能和目前使用的裝備比較</div>}
-        {selected && sel.from === 'bag' && (
-          <>
-            <div className="compare-label">選取的裝備</div>
-            <ItemCard
-              item={selected}
-              compare={current}
-              actions={
-                <>
-                  <button
-                    className="btn-small primary"
-                    onClick={() => {
-                      game.progression.equip(selected.uid);
-                      setSel({ from: 'equip', slot: selected.slot });
-                    }}
-                  >
-                    {current ? '換上' : '裝備'}
-                  </button>
-                  {isMythic(selected) ? (
-                    <div className="salvage-note">神話武器無法分解或丟棄</div>
-                  ) : (
-                    <>
-                      <button
-                        className="btn-small"
-                        title={`分解可得：${game.crafting.salvagePreview(selected.rarity)}`}
-                        onClick={() => {
-                          game.crafting.salvage(selected.uid);
-                          setSel(null);
-                        }}
-                      >
-                        分解
-                      </button>
-                      <button
-                        className="btn-small danger"
-                        onClick={() => {
-                          game.progression.discard(selected.uid);
-                          setSel(null);
-                        }}
-                      >
-                        丟棄
-                      </button>
-                      <div className="salvage-note">分解可得：{game.crafting.salvagePreview(selected.rarity)}</div>
-                    </>
-                  )}
-                </>
-              }
-            />
-            <div className="compare-label mt">目前使用中的{SLOT_NAMES[selected.slot]}</div>
-            {current ? <ItemCard item={current} /> : <div className="muted">這個部位目前沒有裝備，可以直接裝上。</div>}
-          </>
-        )}
-        {selected && sel.from === 'equip' && (
-          <ItemCard
-            item={selected}
-            actions={
-              <button
-                className="btn-small"
-                disabled={m.inventory.length >= BAG_SIZE}
-                onClick={() => {
-                  game.progression.unequip(sel.slot);
-                  setSel(null);
-                }}
-              >
-                卸下
-              </button>
-            }
-          />
-        )}
+        <ItemDetail hud={hud} game={game} sel={sel} setSel={setSel} />
       </section>
-      <ItemTooltip hover={hover} />
+    </div>
+  );
+}
+
+function WeaponPage({ hud, game, sel, setSel, hoverProps }) {
+  return (
+    <div className="tab-body bag-layout">
+      <section>
+        <h3>裝備中的武器</h3>
+        <div className="weapon-current">
+          <EquipSlot slot="weapon" label="武器" item={hud.menu.equipment.weapon} game={game} sel={sel?.from === 'equip' && sel.slot === 'weapon'} onPick={() => setSel({ from: 'equip', slot: 'weapon' })} hoverProps={hoverProps} />
+        </div>
+        <h3 className="mt">
+          背包裡的武器<span className="sub">點一下比較，按「換上」裝備</span>
+        </h3>
+        <BagGrid hud={hud} game={game} sel={sel} setSel={setSel} hoverProps={hoverProps} filter={(it) => it.slot === 'weapon'} />
+      </section>
+      <section className="detail">
+        <ItemDetail hud={hud} game={game} sel={sel} setSel={setSel} />
+      </section>
+    </div>
+  );
+}
+
+function MapPage({ hud }) {
+  return (
+    <div className="tab-body map-page">
+      <WorldMapCanvas map={hud.map} />
+      <div className="worldmap-hint">黑色是還沒探索的地方；走過就會亮起，也可以向起始之鎮的情報商購買地圖情報。</div>
+    </div>
+  );
+}
+
+function SettingsPage({ hud, game }) {
+  const s = hud.menu.settings;
+  const set = (k, v) => game.settings.set(k, v);
+  return (
+    <div className="tab-body settings-page">
+      <div className="set-row">
+        <span>滑鼠靈敏度</span>
+        <input type="range" min="0.3" max="3" step="0.1" value={s.sensitivity} onChange={(e) => set('sensitivity', +e.target.value)} />
+        <b>{s.sensitivity.toFixed(1)}×</b>
+      </div>
+      <div className="set-row">
+        <span>音量</span>
+        <input type="range" min="0" max="1.5" step="0.05" value={s.volume} onChange={(e) => set('volume', +e.target.value)} />
+        <b>{Math.round(s.volume * 100)}%</b>
+      </div>
+      <div className="set-row">
+        <span>視角（V 鍵也能切換）</span>
+        <div className="seg">
+          {[
+            ['first', '第一人稱'],
+            ['third', '第三人稱'],
+          ].map(([v, n]) => (
+            <button key={v} className={s.view === v ? 'on' : ''} onClick={() => set('view', v)}>
+              {n}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="set-row">
+        <span>畫質</span>
+        <div className="seg">
+          {[
+            ['high', '高（環境光遮蔽、高解析度）'],
+            ['low', '低（較順暢）'],
+          ].map(([v, n]) => (
+            <button key={v} className={s.quality === v ? 'on' : ''} onClick={() => set('quality', v)}>
+              {n}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ExitPage({ game }) {
+  return (
+    <div className="tab-body exit-page">
+      <p>要離開遊戲回到標題畫面嗎？目前的進度會自動存檔。</p>
+      <div className="exit-actions">
+        <button className="btn-primary" onClick={() => game.exitToTitle()}>
+          存檔並回到標題
+        </button>
+        <button className="btn-secondary" onClick={() => game.setMenuTab('bag')}>
+          取消
+        </button>
+      </div>
     </div>
   );
 }
@@ -395,28 +571,55 @@ function QuestTab({ hud }) {
   );
 }
 
+/**
+ * Tab 選單：左邊角色示意圖（裝備格＋數值），中間是內容，右邊是選單列表。
+ * 選取狀態放在這一層，角色示意圖和背包頁共用（點飾品格再點背包裡的飾品＝放進那一格）。
+ */
 export default function Menu({ hud, game }) {
   const tab = hud.menu.tab;
+  const [sel, setSel] = useState(null);
+  const [hover, hoverProps] = useHover();
+
+  const pickSlot = (slot) => {
+    setSel({ from: 'equip', slot });
+    if (slot === 'weapon') game.setMenuTab('weapon');
+    else if (tab !== 'bag') game.setMenuTab('bag');
+  };
+
   return (
     <div className="screen menu-screen">
-      <div className="menu-panel">
-        <div className="menu-tabs">
+      <div className="menu-panel menu-v2">
+        <CharacterPanel hud={hud} game={game} sel={sel} onPick={pickSlot} hoverProps={hoverProps} />
+        <main className="menu-content">
+          <h2 className="menu-title">{TABS.find(([id]) => id === tab)?.[1]}</h2>
+          {tab === 'weapon' && <WeaponPage hud={hud} game={game} sel={sel} setSel={setSel} hoverProps={hoverProps} />}
+          {tab === 'bag' && <BagPage hud={hud} game={game} sel={sel} setSel={setSel} hoverProps={hoverProps} />}
+          {tab === 'skills' && <SkillsTab hud={hud} />}
+          {tab === 'quests' && <QuestTab hud={hud} />}
+          {tab === 'map' && <MapPage hud={hud} />}
+          {tab === 'settings' && <SettingsPage hud={hud} game={game} />}
+          {tab === 'exit' && <ExitPage game={game} />}
+        </main>
+        <nav className="menu-nav">
           {TABS.map(([id, name]) => (
-            <button key={id} className={`menu-tab ${tab === id ? 'active' : ''}`} onClick={() => game.setMenuTab(id)}>
+            <button
+              key={id}
+              className={`menu-nav-item ${tab === id ? 'active' : ''} ${id === 'exit' ? 'exit' : ''}`}
+              onClick={() => {
+                setSel(null);
+                game.setMenuTab(id);
+              }}
+            >
               {name}
-              {id === 'character' && hud.points > 0 && <span className="dot" />}
             </button>
           ))}
           <div className="spacer" />
           <button className="btn-small" onClick={() => game.resume()}>
             關閉（Tab / Esc）
           </button>
-        </div>
-        {tab === 'character' && <CharacterTab hud={hud} game={game} />}
-        {tab === 'bag' && <BagTab hud={hud} game={game} />}
-        {tab === 'skills' && <SkillsTab hud={hud} />}
-        {tab === 'quests' && <QuestTab hud={hud} />}
+        </nav>
       </div>
+      <ItemTooltip hover={hover} />
     </div>
   );
 }

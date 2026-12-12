@@ -6,7 +6,7 @@ import { QUESTS } from '../../data/quests.js';
  *
  * 對話資料格式（給 UI 的 Dialog 元件）：
  *   { npcId, name, text, quest?: {name,type,objective,rewards}, options: [{ kind, label, questId?, highlight? }] }
- * 選項 kind：offer / accept / back / turnin / progress / heal / close
+ * 選項 kind：offer / accept / back / turnin / progress / heal / shop / close
  */
 export class DialogSystem {
   constructor(game) {
@@ -35,6 +35,7 @@ export class DialogSystem {
       else if (st === 'available') options.push({ kind: 'offer', questId: id, label: `【${tag}】${q.name}`, highlight: true });
       else if (st === 'active') options.push({ kind: 'progress', questId: id, label: `進行中：${q.name}` });
     }
+    if (npc.data.service === 'shop') options.push({ kind: 'shop', label: '交易（地圖情報、收購）', highlight: true });
     if (npc.data.service === 'heal') options.push({ kind: 'heal', label: '休息（回滿生命、補滿藥水）' });
     options.push({ kind: 'close', label: '離開' });
     return { npcId: npc.id, name: npc.name, text: text || npc.data.greeting, options };
@@ -75,6 +76,8 @@ export class DialogSystem {
         g.questSystem.turnIn(q.id);
         this.current = this.build(npc, q.completeText);
         break;
+      case 'shop':
+        return g.shop.open(npc);
       case 'heal':
         g.player.hp = g.char.stats.hp;
         g.player.stamina = g.char.stats.stamina;

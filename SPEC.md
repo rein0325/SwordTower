@@ -136,6 +136,9 @@ SAO/
    │  │  ├─ SpawnSystem.js      野外怪物群：玩家附近才建立，遠了就收起
    │  │  ├─ WaypointSystem.js   傳送石開啟、傳送選單、重生城鎮
    │  │  ├─ TowerSystem.js      高塔的門、樓梯、出口傳送點與 player.area
+   │  │  ├─ ExplorationSystem.js 地圖迷霧：走過才亮、城鎮整座亮、購買地圖情報整區亮；存檔
+   │  │  ├─ ShopSystem.js       情報商：賣地圖情報、收購材料與裝備（col）
+   │  │  ├─ SettingsSystem.js   設定：滑鼠靈敏度、音量、畫質、視角（localStorage，和存檔分開）
    │  │  ├─ ProgressionSystem.js 經驗升級、掉落、撿取、套用能力值、配點與換裝
    │  │  ├─ QuestSystem.js      任務進度、接受、回報與獎勵、NPC 標記
    │  │  ├─ DialogSystem.js     NPC 對話內容與選項處理
@@ -178,7 +181,8 @@ SAO/
    └─ ui/
       ├─ BootSequence.jsx  登入演出「登塔同步」（canvas 畫塔＋系統檢查文字＋輸入名字；開發模式 window.__boot.seek(秒)）
       ├─ Hud.jsx           標題、HUD、任務追蹤、暫停／死亡／通關畫面、選單快捷鍵
-      ├─ Menu.jsx          角色面板、背包（含料理藥劑、分解）、熟練度、任務清單、NPC 對話框
+      ├─ Menu.jsx          Tab 選單：左角色示意圖（11 格裝備＋數值＋配點）、右選單（裝備武器／背包／技能熟練度／任務／地圖／設定／離開遊戲）、NPC 對話框
+      ├─ ShopPanel.jsx     情報商交易介面（地圖情報、出售材料、出售裝備）
       └─ CraftPanel.jsx    製作介面（配方清單）
 ```
 
@@ -257,7 +261,7 @@ model、data ──不依賴──▶ 任何其他模組
 | 能力值套用到玩家 | `systems/ProgressionSystem.js` › `applyStats()`（含換手上武器外觀） | — |
 | 武器外觀（零件組合） | `data/weaponLooks.js` › `rollWeaponLook()`、`weaponLookOf()`；組裝在 `entities/weaponModel.js` › `buildWeapon()`；換裝在 `playerModel.js` › `setWeaponLook()` | `WEAPON_BASE_LOOKS`（每種底材的金屬與劍身）、`ORNATE`（稀有度→華麗程度） |
 | 背包裝備縮圖 | `fx/ItemIcons.js`（`game.itemIcons.get(item)`，離屏渲染並依外觀快取）；模型來自 `weaponModel.js`、`gearModels.js` | `data/gearLooks.js` › `ARMOR_LOOKS / ACCESSORY_LOOKS` |
-| 背包操作：滑鼠移上看屬性、點一下與目前裝備比較 | `ui/Menu.jsx` › `BagTab`、`ItemTooltip`、`ItemIcon` | — |
+| 背包操作：滑鼠移上看屬性、點一下與目前裝備比較 | `ui/Menu.jsx` › `BagPage`、`ItemDetail`、`ItemTooltip`、`ItemIcon` | — |
 | 擊殺獎勵 | `systems/ProgressionSystem.js` › `onEnemyKilled()`（監聽 `enemyKilled`） | `ENEMY_TYPES[].exp`、`BOSS.exp` |
 
 ### 4.4 裝備與背包
@@ -271,10 +275,13 @@ model、data ──不依賴──▶ 任何其他模組
 | 掉落判定 | `systems/ProgressionSystem.js` › `onEnemyKilled()` | `ENEMY_TYPES[].drops`、`BOSS.firstKillDrop` |
 | 地上掉落物 | `entities/LootManager.js` › `spawn()`、`update()` | — |
 | 撿取／給予物品 | `systems/ProgressionSystem.js` › `pickUpItem()`、`giveItem()` | `BAG_SIZE` |
-| 裝備／卸下／丟棄 | `systems/ProgressionSystem.js` › `equip / unequip / discard` → `model/Character.js` 同名方法 | — |
+| 裝備／卸下／丟棄 | `systems/ProgressionSystem.js` › `equip(uid, target?) / unequip / discard` → `model/Character.js` 同名方法；飾品格選擇與上限 `Character.accTarget()`、`accCount()` | `data/items.js` › `ACC_KINDS`、`ARMOR_SLOTS`、`ACC_SLOTS` |
+| 金錢 col（擊殺、任務、賣東西） | `ProgressionSystem.addCol()`；`Character.col` | `data/economy.js` › `CURRENCY`、`START_COL`、`killCol`、`MATERIAL_PRICE`、`itemPrice` |
+| 商店（情報商 薇拉，起始之鎮） | `systems/ShopSystem.js`；對話選項 `DialogSystem`（`service: 'shop'`）；介面 `ui/ShopPanel.jsx`；`game.state = 'shop'` | `data/economy.js` › `MAP_INFO` |
 | 材料 | `model/Character.js` › `addMaterial / useMaterial` | `data/items.js` › `MATERIALS` |
-| 背包介面 | `ui/Menu.jsx` › `BagTab`、`ItemCard` | — |
-| 角色面板介面 | `ui/Menu.jsx` › `CharacterTab` | — |
+| 背包介面 | `ui/Menu.jsx` › `BagPage`、`ItemCard` | — |
+| 角色示意圖（2D 剪影＋裝備格＋數值＋配點） | `ui/Menu.jsx` › `CharacterPanel`、`Silhouette`、`EquipSlot` | — |
+| 裝備武器頁 | `ui/Menu.jsx` › `WeaponPage` | — |
 
 ### 4.5 任務、NPC、城鎮
 
@@ -310,7 +317,8 @@ model、data ──不依賴──▶ 任何其他模組
 | 地面顏色（區域色、土路、城鎮石板、迷宮、池塘） | `world/terrain.js` › `TERRAIN_GLSL`（`groundCol`、`roadMask`、`arenaMask`、`mountMask`） |
 | 草地（固定數量、跟著玩家環繞；塔內隱藏） | `world/terrain.js` › `buildGrass()`；每幀 `Game.frame()` 呼叫 `world.grass.update()` |
 | 區域名稱、隧道／塔內變暗 | `systems/ZoneSystem.js` |
-| 小地圖、大地圖（M） | `ui/Minimap.jsx`、`ui/WorldMap.jsx`、`ui/mapDraw.js`；資料 `world/mapData.js` |
+| 小地圖、大地圖（M）、選單的地圖頁 | `ui/Minimap.jsx`、`ui/WorldMap.jsx`（`WorldMapCanvas` 共用）、`ui/mapDraw.js`；資料 `world/mapData.js` |
+| 地圖迷霧（沒探索過＝黑） | `systems/ExplorationSystem.js`（320×320 格、`revealCircle`、`revealZones`、`buyInfo`）；畫在 `mapDraw.js` › `drawFog` | `data/economy.js` › `EXPLORE_RADIUS` |
 | 小地圖圖磚（128 公尺一塊、每公尺 2 像素，第一次用到才畫，最多快取 160 塊） | `ui/mapTiles.js` › `MapTiles.bake()`：底色 `st.groundColor` → 樹 `st.treeAt` → 道路 → 建築（碰撞物的 `map` 種類，顏色表 `STYLE`）→ 迷宮矮牆 |
 | 區域小地圖：在城鎮或高塔某層時只畫那一區、北方朝上、區外變暗，並標出製作設施 | `ui/Minimap.jsx`（`hud.map.area`）；範圍 `world/mapData.js` › `areas` |
 | 傳送石 | `systems/WaypointSystem.js`、`entities/Waypoint.js` |
@@ -351,6 +359,7 @@ model、data ──不依賴──▶ 任何其他模組
 | 存檔／讀檔 | `systems/SaveSystem.js` › `save()`、`load()` |
 | 製作介面 | `ui/CraftPanel.jsx`（資料：`systems/CraftingSystem.js` › `snapshot()`） |
 | 熟練度分頁 | `ui/Menu.jsx` › `SkillsTab`（資料：`systems/ProficiencySystem.js` › `list()`） |
+| 選單的設定、離開遊戲 | `ui/Menu.jsx` › `SettingsPage`（`systems/SettingsSystem.js`）、`ExitPage`（`Game.exitToTitle()`） |
 | 採集進度條、上鉤提示 | `ui/Hud.jsx` 的 `work-box`（資料：`systems/GatheringSystem.js` › `snapshot()`） |
 | 持續效果標籤、快捷欄 Q | `ui/Hud.jsx` 的 `buff-row`、`hud-skills` |
 
@@ -372,7 +381,7 @@ model、data ──不依賴──▶ 任何其他模組
 | 製作設施模型與配置 | `entities/CraftStation.js`、`entities/stationModels.js` | `world/placements.js` › `stations`、`data/recipes.js` › `STATIONS` |
 | 鍛造、烹飪、製藥 | `systems/CraftingSystem.js` › `open()`、`craft()` | `data/recipes.js` › `RECIPES` |
 | 鍛造品稀有度與品質 | `data/items.js` › `craftItem()`、`craftRarityWeights()` | `CRAFT_BASES`、`RARITY.legendary` |
-| 裝備分解 | `systems/CraftingSystem.js` › `salvage()`；按鈕在 `ui/Menu.jsx` › `BagTab` | `data/recipes.js` › `SALVAGE` |
+| 裝備分解 | `systems/CraftingSystem.js` › `salvage()`；按鈕在 `ui/Menu.jsx` › `ItemDetail` | `data/recipes.js` › `SALVAGE` |
 | 使用料理／藥劑 | `systems/ConsumableSystem.js` › `use()` | `data/consumables.js` |
 | 快捷欄（Q；預設回復藥水，可換成料理／藥劑） | `entities/Player.js`（`KeyQ`）→ 回復藥水或 `ConsumableSystem.useQuick()`；設定在 `setQuick(id 或 null)` | `CONSUMABLE_USE_COOLDOWN` |
 | 持續效果 | `systems/BuffSystem.js` › `add()`、`update()`、`applyMods()` → `model/Character.js` › `recalc()` 的 `mods` | `CONSUMABLES[].buff` |
@@ -551,8 +560,12 @@ dormant ──玩家靠近或攻擊它──▶ idle ──▶ chooseAction()
 
 ### 6.3 裝備
 
-- 裝備欄：`weapon` / `armor` / `accessory`
-- 物品格式：`{ uid, key, name, slot, rarity, stats: { atk: 6, crit: 0.03, ... }, fixed, desc? }`
+- 裝備欄（11 格）：`weapon`；防具 `head` / `armor`（身體）/ `legs` / `feet` / `hands`；飾品 `acc0`～`acc4`
+- 飾品種類（`kind`）與上限：耳環 `earring` 2、戒指 `ring` 2、手環 `bracelet` 2、項鍊 `necklace` 1，總數最多 5。
+  - 沒指定格子時：該種已達上限就換掉同種的第一個；否則放第一個空格；全滿就提示先卸下。
+  - 在角色示意圖點飾品格、再點背包裡的飾品，就會放進那一格。
+- 物品格式：`{ uid, key, name, slot, kind?, rarity, stats: { atk: 6, crit: 0.03, ... }, fixed, desc? }`（`slot` 是部位；飾品的 `slot` 都是 `accessory`，種類看 `kind`）
+- 頭、褲子、鞋子、手套目前沒有 3D 外觀（背包用文字圖示），之後補。
 
 | 稀有度 | 顏色 | 底材倍率 | 額外詞條數 | 掉落權重 |
 |---|---|---|---|---|
@@ -810,7 +823,8 @@ dormant ──玩家靠近或攻擊它──▶ idle ──▶ chooseAction()
   "char": {
     "level": 3, "exp": 40, "points": 2,
     "attrs": { "vit": 1, "str": 2, "tgh": 0, "dex": 0, "agi": 0 },
-    "equipment": { "weapon": {物品}, "armor": {物品}, "accessory": null },
+    "name": "玩家名字", "col": 120,
+    "equipment": { "weapon": {物品}, "head": null, "armor": {物品}, "legs": null, "feet": null, "hands": null, "acc0": {物品}, "acc1": null, "acc2": null, "acc3": null, "acc4": null },
     "inventory": [ {物品}, ... ],
     "materials": { "tallow": 3, "shard": 1, "herb": 2, "copper": 5 },
     "potionsMax": 4,
@@ -821,6 +835,7 @@ dormant ──玩家靠近或攻擊它──▶ idle ──▶ chooseAction()
   },
   "quests": { "states": { "main1": { "status": "completed", "progress": 6 } } },
   "stats": { "playTime": 512.3, "kills": 20, "parries": 7 },
+  "explore": { "cells": "（base64 位元圖，320×320）", "bought": ["forest"], "towns": ["start"] },
   "savedAt": 1796650000000
 }
 ```
@@ -828,6 +843,8 @@ dormant ──玩家靠近或攻擊它──▶ idle ──▶ chooseAction()
 - **存在 `char.flags`**：`waypoints`（已開啟的傳送石）、`lastTown`、`bossDefeated`、`lordDefeated`。
 - **不存檔**：玩家位置（每次從最後到過的城鎮 `flags.lastTown` 開始）、當下血量與藥水數、持續效果、採集點狀態（重新載入時全部長回來）、地上掉落物、怪物狀態。
 - v0.2 的舊存檔可以直接讀取，缺少的消耗品、熟練度欄位會用預設值補上。
+- 舊存檔的單格飾品 `equipment.accessory` 會自動搬到 `acc0`；沒有 `col` 就給 `START_COL`。
+- 設定（靈敏度、音量、畫質）另存在 `project-tower-settings`，視角存在 CameraController 自己的 key。
 - 修改結構時，請把 key 改為 `-v2`，或在 `Character.load()` / `QuestLog.load()` 做舊資料相容。
 
 ---
@@ -878,7 +895,8 @@ g.input.pressed.set('KeyE', performance.now()); // 模擬按下 E（測試互動
 
 - 滑鼠視角需要 Pointer Lock；不支援的環境無法轉視角。
 - 地上掉落物不存檔（`LootManager.serialize()` 已寫好，尚未接上 `SaveSystem`）。
-- 金錢與商店尚未實作（企畫書「經濟系統」待討論），所以材料與料理只能自己用，不能買賣。
+- 商店只有起始之鎮的情報商（地圖情報、收購）；還不能買裝備、材料。
+- 新防具部位（頭、褲子、鞋子、手套）與耳環、手環、項鍊還沒有穿在 3D 人物身上（待辦）。
 - 採集點不存檔，重新載入時全部長回來。
 - 消耗品只能從背包或快捷欄 Q 使用，快捷欄只有一格（預設放回復藥水）。
 - 主動技能只有旋風斬；熟練度系統已可直接套用到之後新增的技能。
@@ -897,6 +915,7 @@ g.input.pressed.set('KeyE', performance.now()); // 模擬按下 E（測試互動
 | 技能熟練度 | ✔ v0.3 完成（單手劍、旋風斬＋6 種生活技能） | — |
 | 更多主動技能 | 未做 | 新增 `data/skills.js`，`Player.js` 的 `skill` 分支改為讀取技能列表；熟練度沿用 `ProficiencySystem` |
 | NPC 日常作息 | 未做 | 新增 `systems/TimeSystem.js`（日夜時間），`entities/Npc.js` 加入移動路線 |
-| 城鎮、商店、金幣 | 未做 | 新增 `systems/ShopSystem.js`、`data/shops.js`，`Character` 加 `gold`；對話選項接到商店 |
+| 城鎮、商店、金幣 | 部分完成（col、情報商：地圖情報與收購） | 買裝備／材料：擴充 `systems/ShopSystem.js` 與 `data/economy.js` |
+| 新裝備部位的 3D 外觀 | 未做 | `entities/armorPieces.js`、`data/gearLooks.js`、`fx/ItemIcons.js` |
 | 基礎迷宮 | 未做 | 新增 `world/dungeon.js` 與場景切換（`Game.js` 流程狀態） |
 | 更多任務與探索內容 | 未做 | `data/quests.js`、`WORLD` 配置 |

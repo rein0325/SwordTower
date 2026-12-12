@@ -40,6 +40,8 @@ export class ItemIcons {
 
   get(item) {
     if (!item) return null;
+    // 頭、褲子、鞋子、手套還沒有 3D 外觀（之後補），先用文字圖示
+    if (!['weapon', 'armor', 'accessory'].includes(item.slot)) return null;
     const k = this.key(item);
     if (!this.cache.has(k)) this.cache.set(k, this.render(item));
     return this.cache.get(k);

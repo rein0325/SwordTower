@@ -78,7 +78,7 @@ SAO/
 ├─ SPEC.md                 本文件
 └─ src/
    ├─ main.jsx             React 進入點
-   ├─ App.jsx              建立 Game、掛載 HUD
+   ├─ App.jsx              建立 Game、掛載 HUD；開發模式掛 window.__game 與 window.__dev
    ├─ index.css            所有介面樣式
    │
    ├─ data/                ── 資料（調數值改這裡）──
@@ -94,6 +94,7 @@ SAO/
    │
    ├─ game/
    │  ├─ Game.js           組裝、主迴圈、流程狀態（新遊戲／繼續／暫停／選單／結束）
+   │  ├─ devTools.js       開發模式測試指令 window.__dev（備份存檔、傳送、自由鏡頭、俯瞰、檢查被擋住）
    │  │
    │  ├─ core/
    │  │  ├─ EventBus.js    事件匯流排（on / emit）
@@ -156,7 +157,8 @@ SAO/
    │  │  ├─ world.js       組裝整個樓層：光源、地面、城鎮、山脈、高塔、植被
    │  │  ├─ layout.js      道路、隧道、山脈的幾何判定（roadDist、inTunnel、inMountain、isBuiltUp）
    │  │  ├─ kit.js         建築積木組（合併網格＋描邊外殼）、rectCollider
-   │  │  ├─ startTown.js   起始之鎮（護城河、城牆、四座城門與橋、市集、教堂、民宅）
+   │  │  ├─ startTown.js   起始之鎮（護城河、城牆、四座城門與橋、市集、教堂、沿街民宅）
+   │  │  ├─ startStreets.js 起始之鎮街道網（扭曲棋盤格＋主街＋廣場）；terrain.js 的磚塊街、小地圖、蓋房子共用
    │  │  ├─ mountains.js   山脈、礦坑隧道（支道、柵欄 tunnelGate）、苔岩廣場、外圈斷崖
    │  │  ├─ smallTowns.js  礦工小鎮、迷宮廢墟、塔下小鎮、高塔外觀
    │  │  ├─ mazeLayout.js  塔周圍的環形迷宮版面
@@ -223,7 +225,7 @@ model、data ──不依賴──▶ 任何其他模組
 | 耐力 | `entities/Player.js` › `update()` 開頭（含料理加成）、`useStamina()` | `PLAYER.staminaRegen / staminaRegenDelay` |
 | 回復藥水（快捷欄 Q 的預設內容：`char.quickItem` 為 null） | `entities/Player.js` › `update()` 的 `KeyQ` → `potion` 狀態 | `PLAYER.potion` |
 | 打擊停頓、慢動作 | 由 `CombatSystem` 設定 `game.hitstop / slowmo`；`Game.js` › `update()` 套用 | — |
-| 碰撞與推擠 | `systems/CollisionSystem.js`（空間格子；圓形與線段障礙；`constraints` 護城河與山脈；`blocksView` 鏡頭視線） | 地圖半徑 `data/worldMap.js` › `MAP_RADIUS` |
+| 碰撞與推擠 | `systems/CollisionSystem.js`（空間格子；圓形與線段障礙；`constraints` 護城河與山脈；`blocksView` 鏡頭視線：有 `h` 用 `h`，沒有就依 `map` 種類查 `VIEW_H` 的高度，房子、城牆、教堂、塔、木屋、攤販都會擋鏡頭；沒種類也沒高度的不擋） | 地圖半徑 `data/worldMap.js` › `MAP_RADIUS` |
 
 ### 4.2 敵人
 
@@ -297,7 +299,7 @@ model、data ──不依賴──▶ 任何其他模組
 | 對話內容與選項 | `systems/DialogSystem.js` › `build()`、`action()` | `NPCS[].greeting`、`QUESTS[].desc / completeText` |
 | 對話框介面 | `ui/Menu.jsx` › `Dialog` | — |
 | 藥師休息 | `systems/DialogSystem.js` › `action()` 的 `heal` | `NPCS[].service: 'heal'` |
-| 城鎮場景 | `world/startTown.js`、`world/smallTowns.js` | `data/worldMap.js` › `START_TOWN`、`MINE_TOWN`、`TOWER_TOWN` |
+| 城鎮場景 | `world/startTown.js`（街道網 `world/startStreets.js`；房子山牆用 `Kit.prism` 三角柱）、`world/smallTowns.js` | `data/worldMap.js` › `START_TOWN`、`MINE_TOWN`、`TOWER_TOWN` |
 | 安全區判定與提示 | `systems/SafeZoneSystem.js` › `zoneAt()`、`isSafe()`、`update()` | `data/worldMap.js` › `SAFE_ZONES` |
 | 敵人進不了城鎮 | `systems/SafeZoneSystem.js` › `pushOut()`（由 CollisionSystem 呼叫） | — |
 | 城鎮內不受傷 | `systems/CombatSystem.js` › `enemyAttackPlayer()` 開頭 | — |
@@ -323,7 +325,7 @@ model、data ──不依賴──▶ 任何其他模組
 | 區域小地圖：在城鎮或高塔某層時只畫那一區、北方朝上、區外變暗，並標出製作設施 | `ui/Minimap.jsx`（`hud.map.area`）；範圍 `world/mapData.js` › `areas` |
 | 傳送石 | `systems/WaypointSystem.js`、`entities/Waypoint.js` |
 | 樹冠 | `world/foliage.js` › `buildCanopies()` |
-| 後製（環境光遮蔽、光暈、調色、暗角） | `fx/PostFX.js`；自訂 shader 位置的物件（草、樹冠）用 `terrain.js` › `skipInOverridePasses()` 避開環境光遮蔽的替代材質 |
+| 後製（環境光遮蔽、光暈、調色、暗角） | `fx/PostFX.js`（`hideSeeThroughFromAO`：算環境光遮蔽時藏起透明物件與 Sprite，避免煙塵變成黑方塊）；雙面的草、葉、花用 `foliage.js` › `NO_FLIP_NORMAL` 讓背面不變黑；自訂 shader 位置的物件（草、樹冠）用 `terrain.js` › `skipInOverridePasses()` 避開環境光遮蔽的替代材質 |
 | 第一／第三人稱鏡頭、滑鼠視角、靈敏度、眼睛高度 | `systems/CameraController.js` › `update()` → `updateFirst()`（`EYE`）／`updateThird()`（`THIRD_DIST`）；切換 `toggleMode()`（V 鍵，`game.camera.mode`） |
 | 切換人稱時的顯示 | `Player.updatePose()`（身體與刀光只在第三人稱顯示）、`Game.frame()`（`post.overlayPass` 只在第一人稱畫手臂）、`Hud.jsx` 準心只在第一人稱 |
 | 第一人稱手臂與武器動作 | `entities/ViewModel.js` › `targetPose()`（`REST`、`SWING_POSES`）；武器 `setWeapon()`、護腕 `setArmor()` |
@@ -851,6 +853,20 @@ dormant ──玩家靠近或攻擊它──▶ idle ──▶ chooseAction()
 
 ## 10. 測試與除錯
 
+常見改法、踩過的坑、驗證步驟整理在 [docs/改法速查.md](docs/改法速查.md)，改東西前先查那份。
+
+開發模式另有測試指令 `window.__dev`（`game/devTools.js`）：
+
+```js
+__dev.start();                       // 備份玩家存檔 → 開新遊戲 → 跳過登入演出
+__dev.town(0, 100);                  // 起始之鎮中心為原點傳送；__dev.go(x, z) 用世界座標
+__dev.look(yaw, pitch);              // 第三人稱鏡頭角度
+__dev.cam([x, y, z], [tx, ty, tz]);  // 自由鏡頭；__dev.cam() 解除
+__dev.top();                         // 起始之鎮俯瞰（自動關霧）
+__dev.blocked();                     // NPC 離最近建築多遠（被擋住會標出來）
+__dev.end();                         // 還原玩家存檔、恢復鏡頭與霧
+```
+
 開發模式下遊戲實例掛在 `window.__game`，可以在瀏覽器開發者工具的 Console 操作：
 
 ```js
@@ -862,7 +878,7 @@ g.player.pos.set(0, 0, -22);                   // 傳送到 BOSS 前
 g.boss.hp = 50;                                // BOSS 剩一點血
 g.player.hp = g.char.stats.hp;                 // 回滿血
 g.questSystem.accept('main2');                 // 直接接任務
-g.saves.clear();                               // 清除存檔
+g.saves.clear();                               // 清除存檔（會刪掉玩家自己的存檔；測試請用 __dev.start / end）
 g.char.addMaterial('iron', 10);                // 給鍛造材料
 g.char.skills.forging.lv = 8;                  // 直接設定熟練度等級
 g.char.addConsumable('fish_soup', 3);          // 給料理
@@ -917,5 +933,5 @@ g.input.pressed.set('KeyE', performance.now()); // 模擬按下 E（測試互動
 | NPC 日常作息 | 未做 | 新增 `systems/TimeSystem.js`（日夜時間），`entities/Npc.js` 加入移動路線 |
 | 城鎮、商店、金幣 | 部分完成（col、情報商：地圖情報與收購） | 買裝備／材料：擴充 `systems/ShopSystem.js` 與 `data/economy.js` |
 | 新裝備部位的 3D 外觀 | 未做 | `entities/armorPieces.js`、`data/gearLooks.js`、`fx/ItemIcons.js` |
-| 基礎迷宮 | 未做 | 新增 `world/dungeon.js` 與場景切換（`Game.js` 流程狀態） |
+| 基礎迷宮 | ✔ v0.5 完成（高塔內三層迷宮＋王座，最終 BOSS 鏽牙領主） | 版面 `world/towerLayout.js`、建模 `world/towerInterior.js`、進出 `systems/TowerSystem.js` |
 | 更多任務與探索內容 | 未做 | `data/quests.js`、`WORLD` 配置 |

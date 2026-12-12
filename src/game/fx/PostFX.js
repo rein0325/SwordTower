@@ -27,6 +27,28 @@ const GradeShader = {
  * 後製：場景 → 環境光遮蔽 → 第一人稱手臂（另一個場景，畫在最上層，不會穿進牆或怪物）
  *       → 光暈 → 色調映射 → 調色。
  */
+/**
+ * 環境光遮蔽會用自己的材質把整個場景重畫一次來算深度，透明、看不見的東西（煙塵與閃光的 Sprite、刀光、
+ * 紅光球、警示圈、傳送點光圈）也會被當成實心的方塊，在後面投出一塊塊黑影。
+ * 這裡讓它算深度時把這些東西藏起來（還原交給原本的 _restoreVisibility）。
+ */
+function hideSeeThroughFromAO(ao) {
+  const base = ao._overrideVisibility.bind(ao);
+  ao._overrideVisibility = () => {
+    base();
+    const cache = ao._visibilityCache;
+    ao.scene.traverse((o) => {
+      if (!(o.isMesh || o.isSprite) || !o.visible) return; // 煙塵、閃光是 Sprite，也要藏
+      const m = o.material;
+      if (!m || Array.isArray(m)) return;
+      if (m.transparent || m.opacity < 1 || m.depthWrite === false || m.blending === THREE.AdditiveBlending) {
+        o.visible = false;
+        cache.push(o);
+      }
+    });
+  };
+}
+
 export class PostFX {
   constructor(renderer, scene, camera, overlay = null) {
     this.renderer = renderer;
@@ -39,6 +61,7 @@ export class PostFX {
     this.ao = new GTAOPass(scene, camera, size.x, size.y);
     this.ao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.5, thickness: 1, scale: 1.2 });
     this.ao.blendIntensity = 0.8;
+    hideSeeThroughFromAO(this.ao);
     this.composer.addPass(this.ao);
 
     if (overlay) {

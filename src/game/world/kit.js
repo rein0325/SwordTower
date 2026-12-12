@@ -22,6 +22,30 @@ const unit = {
   cyl: (seg) => new THREE.CylinderGeometry(1, 1, 1, seg).translate(0, 0.5, 0),
   cone: (seg) => new THREE.ConeGeometry(1, 1, seg).translate(0, 0.5, 0),
 };
+/** 三角柱：沿 x 長 1，底寬 1（z 從 -0.5 到 0.5），頂點在 y = 1、z = 0。給山牆用 */
+function prismGeometry() {
+  const A = [-0.5, 0, -0.5], B = [-0.5, 0, 0.5], C = [-0.5, 1, 0];
+  const D = [0.5, 0, -0.5], E = [0.5, 0, 0.5], F = [0.5, 1, 0];
+  const tris = [
+    [A, B, C], [D, F, E], // 兩端
+    [B, E, F], [B, F, C], // 南斜面
+    [A, C, F], [A, F, D], // 北斜面
+    [A, D, E], [A, E, B], // 底
+  ];
+  const pos = [];
+  const uv = [];
+  for (const t of tris) for (const v of t) {
+    pos.push(...v);
+    uv.push(v[0] + 0.5, v[1]);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  return g;
+}
+unit.prism = prismGeometry();
+
 const cylCache = {};
 const coneCache = {};
 
@@ -59,6 +83,11 @@ export class Kit {
 
   box(mat, w, h, d, frame, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, outline = true) {
     return this.add(mat, unit.box, frame, x, y, z, w, h, d, rx, ry, rz, outline);
+  }
+
+  /** 三角柱：x 方向長 w、底寬 d、高 h（頂點在中線） */
+  prism(mat, w, h, d, frame, x = 0, y = 0, z = 0, ry = 0, outline = true) {
+    return this.add(mat, unit.prism, frame, x, y, z, w, h, d, 0, ry, 0, outline);
   }
 
   /** 圓柱：r 半徑、h 高、seg 邊數 */

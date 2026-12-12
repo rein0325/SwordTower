@@ -2,6 +2,21 @@ import { MAP_RADIUS } from '../../data/worldMap.js';
 
 const CELL = 16; // 空間格子大小（公尺）
 
+/** 鏡頭用：沒有填 h 的障礙物，依種類估計的高度（公尺） */
+const VIEW_H = {
+  house: 14,
+  church: 30,
+  cabin: 6,
+  stall: 2.8,
+  wall: 12,
+  palisade: 3.2,
+  ruin: 4,
+  tower: 16,
+  bigtower: 420,
+  pillar: 10,
+  twall: 12,
+};
+
 /**
  * 碰撞：
  * - 圓形障礙物（樹、石頭、柱子）與線段牆（城牆、房屋、迷宮牆），放進空間格子只檢查附近的
@@ -50,11 +65,20 @@ export class CollisionSystem {
     this.add(o);
   }
 
-  /** (x, z) 附近的障礙物 */
-  /** 鏡頭視線檢查：(x, y, z) 是否在牆（有高度的線段）裡面 */
+  /**
+   * 鏡頭視線檢查：(x, y, z) 是否在建築或牆裡面。
+   * 障礙物沒填 h 時，依小地圖種類 map 用 VIEW_H 的預設高度（房子、城牆、塔都會擋鏡頭）；
+   * 沒有種類也沒有高度的（山腳的柵欄柱等）不擋。
+   */
   blocksView(x, y, z) {
     for (const o of this.near(x, z)) {
-      if (o.ax === undefined || o.off || !o.h || y > o.h + 0.2) continue;
+      if (o.off) continue;
+      const top = o.h || VIEW_H[o.map];
+      if (!top || y > top + 0.2) continue;
+      if (o.ax === undefined) {
+        if (Math.hypot(x - o.x, z - o.z) < o.r + 0.3) return true;
+        continue;
+      }
       const dx = o.bx - o.ax;
       const dz = o.bz - o.az;
       const l2 = dx * dx + dz * dz || 1;
@@ -64,6 +88,7 @@ export class CollisionSystem {
     return false;
   }
 
+  /** (x, z) 附近的障礙物 */
   near(x, z) {
     return this.grid.get(this.key(Math.floor(x / CELL), Math.floor(z / CELL))) || EMPTY;
   }

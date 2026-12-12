@@ -1,6 +1,7 @@
 import { MAP_RADIUS, START_TOWN, MINE_TOWN, TOWER_TOWN, TOWER, BOSS_PLAZA, MOUNTAIN, MAZE, PONDS, ZONES, zoneAt, toWorld } from '../../data/worldMap.js';
 import { ROAD_SEGS, TUNNEL_CAPS, inTunnel, inMountain, vnoise } from './layout.js';
 import { placements } from './placements.js';
+import { streetDist } from './startStreets.js';
 import { towerLayout } from './towerLayout.js';
 import { SAFE_ZONES } from '../../data/worldMap.js';
 
@@ -19,7 +20,7 @@ const C = {
   rock: [120, 112, 102],
   snow: [226, 230, 236],
   water: [70, 136, 190],
-  street: [186, 176, 152],
+  street: [204, 164, 104], // 起始之鎮的土黃色磚塊街
   floor: [140, 132, 116],
 };
 
@@ -60,9 +61,7 @@ function groundColor(x, z) {
     return C.rock.map((v) => v * k);
   }
   if (dS < 272) {
-    const q = [x - START_TOWN.x, z - START_TOWN.z];
-    const street = dS < START_TOWN.plaza || Math.min(Math.abs(q[0]), Math.abs(q[1])) < 5 || (dS < 249 && (Math.abs(dS - 150) < 3.5 || Math.abs(dS - 238) < 3.3));
-    if (street) return C.street;
+    if (streetDist(x - START_TOWN.x, z - START_TOWN.z) < 0) return C.street;
   }
   const zone = zoneAt(x, z);
   const base = C[zone] || C.plains;

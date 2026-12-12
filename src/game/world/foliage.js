@@ -25,9 +25,14 @@ export function leafMaterial(rand) {
   leafMat = new THREE.MeshLambertMaterial({ map: leafTex, alphaTest: 0.5, side: THREE.DoubleSide });
   leafMat.onBeforeCompile = (sh) => {
     sh.vertexShader = 'attribute vec3 aN;\n' + sh.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 objectNormal = aN;');
+    // 雙面葉片：背面不翻轉法線（樹冠法線朝外），否則從背面看到的葉子會變黑
+    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', NO_FLIP_NORMAL);
   };
   return leafMat;
 }
+
+/** 雙面材質共用：背面也用原本的法線打光 */
+export const NO_FLIP_NORMAL = 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;';
 
 const SUN = new THREE.Vector3(0.5, 0.8, 0.3).normalize();
 const DARK = new THREE.Color('#2f6a2a');

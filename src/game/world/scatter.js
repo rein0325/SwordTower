@@ -4,7 +4,7 @@ import { zoneAt, MAP_RADIUS } from '../../data/worldMap.js';
 const MAP_R2 = (MAP_RADIUS + 60) ** 2;
 import { toon, seeded } from './materials.js';
 import { isBuiltUp, vnoise } from './layout.js';
-import { buildCanopies } from './foliage.js';
+import { buildCanopies, NO_FLIP_NORMAL } from './foliage.js';
 
 /**
  * 野外植被：地圖切成 CHUNK 公尺的區塊，玩家附近的區塊才建立（樹、松樹、石頭、灌木、小花）。
@@ -108,6 +108,9 @@ export class Scatter {
       rock: toon('#9a978f'),
       bush: toon('#ffffff'),
       flower: new THREE.MeshLambertMaterial({ map: flowerTexture(), alphaTest: 0.5, side: THREE.DoubleSide }),
+    };
+    this.mats.flower.onBeforeCompile = (sh) => {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', NO_FLIP_NORMAL);
     };
   }
 

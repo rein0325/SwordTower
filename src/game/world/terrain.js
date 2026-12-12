@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { START_TOWN, MINE_TOWN, TOWER_TOWN, MAZE, BOSS_PLAZA, MOUNTAIN, PONDS } from '../../data/worldMap.js';
 import { ROAD_SEGS } from './layout.js';
+import { streetsGLSL } from './startStreets.js';
 
 /**
  * 地面與草地。
@@ -50,13 +51,27 @@ float roadMask(vec2 w){
   float e = (vn(w*1.3) - 0.5)*0.9;
   return 1.0 - smoothstep(-0.6 + e, 0.25 + e, d);
 }
-// 起始之鎮石板街：中央廣場、十字主街（延伸過吊橋）、兩圈環狀街
+// 起始之鎮的磚塊街道（街道網在 startStreets.js），邊緣不規則
+${streetsGLSL(f)}
 float startStreet(vec2 w){
-  vec2 q = w - ST; float r = length(q);
-  float plaza = 1.0 - smoothstep(${f(START_TOWN.plaza - 0.5)}, ${f(START_TOWN.plaza + 0.5)}, r);
-  float cross = 1.0 - smoothstep(4.6, 5.2, min(abs(q.x), abs(q.y)));
-  float ring = max(1.0 - smoothstep(3.2, 3.8, abs(r - 150.0)), 1.0 - smoothstep(3.0, 3.6, abs(r - 238.0)));
-  return max(max(plaza, ring) * step(r, 249.0), cross * step(r, 272.0));
+  vec2 q = w - ST;
+  if (dot(q, q) > 280.0*280.0) return 0.0;
+  float e = (vn(w*0.9) - 0.5)*0.7;
+  return 1.0 - smoothstep(-0.35 + e, 0.2 + e, startStreetD(q));
+}
+// 土黃色磚塊（順砌），磚縫偏暗、偶爾有幾塊顏色深淺不同、低窪處有泥土
+vec3 brickCol(vec2 w){
+  vec2 q = w / vec2(0.84, 0.42);
+  q.x += floor(q.y) * 0.5;
+  vec2 id = floor(q), fr = fract(q);
+  float m = min(min(fr.x, 1.0 - fr.x) * 0.84, min(fr.y, 1.0 - fr.y) * 0.42);
+  float seam = 1.0 - smoothstep(0.015, 0.045, m);
+  float h = h21(id);
+  vec3 s = mix(vec3(0.60, 0.41, 0.19), vec3(0.76, 0.56, 0.29), h);
+  s = mix(s, vec3(0.58, 0.32, 0.18), step(0.9, h)); // 偶爾一塊偏紅的磚
+  s *= 0.9 + 0.16*vn(w*2.7);
+  s = mix(s, vec3(0.48, 0.38, 0.25), smoothstep(0.58, 0.82, fbm(w*0.12 + 4.0))*0.4);
+  return mix(s, vec3(0.36, 0.28, 0.18), seam*0.85);
 }
 float startIn(vec2 w){ return 1.0 - smoothstep(248.0, 251.0, length(w - ST)); }
 float mineMask(vec2 w){ return 1.0 - smoothstep(${f(MINE_TOWN.radius - 3)}, ${f(MINE_TOWN.radius + 2)} + (vn(w*0.8) - 0.5)*3.0, length(w - MT)); }
@@ -74,11 +89,14 @@ float pondEdge(vec2 w){
   for (int i = 0; i < NP; i++) m = max(m, 1.0 - smoothstep(PONDS[i].z + 1.0, PONDS[i].z + 3.5, length(w - PONDS[i].xy)));
   return m;
 }
-// 不長草：道路、石板街、小鎮、迷宮石板、廣場、山脈、水池邊
+// 護城河（含兩岸 1.5 公尺）
+float moatMask(vec2 w){ float r = length(w - ST); return 1.0 - smoothstep(${f((START_TOWN.moat[1] - START_TOWN.moat[0]) / 2 + 0.5)}, ${f((START_TOWN.moat[1] - START_TOWN.moat[0]) / 2 + 2)}, abs(r - ${f((START_TOWN.moat[0] + START_TOWN.moat[1]) / 2)})); }
+// 不長草：道路、石板街、小鎮、迷宮石板、廣場、山脈、水池邊、護城河
 float bareMask(vec2 w){
   float m = max(roadMask(w), startStreet(w));
   m = max(m, max(mineMask(w), towerTownMask(w)));
   m = max(m, max(mazePave(w), arenaMask(w)));
+  m = max(m, moatMask(w));
   return max(m, max(mountMask(w), pondEdge(w)));
 }
 vec3 pathCol(vec2 w){
@@ -106,7 +124,7 @@ vec3 groundCol(vec2 w){
   vec3 c = grassCol(w) * 0.85;
   c = mix(c, c*0.8 + pathCol(w)*0.25, startIn(w)*0.6); // 城裡被踩過的草地
   c = mix(c, pathCol(w), max(roadMask(w), mineMask(w)));
-  c = mix(c, cobbleCol(w, 1.1, vec3(0.42, 0.39, 0.35), vec3(0.58, 0.54, 0.47)), startStreet(w));
+  c = mix(c, brickCol(w), startStreet(w));
   c = mix(c, cobbleCol(w, 1.4, vec3(0.45, 0.43, 0.42), vec3(0.62, 0.60, 0.58)), towerTownMask(w));
   c = mix(c, cobbleCol(w, 2.0, vec3(0.36, 0.35, 0.31), vec3(0.50, 0.48, 0.42)), mazePave(w)*0.9);
   c = mix(c, arenaCol(w), arenaMask(w));
@@ -194,7 +212,13 @@ export function buildGrass(scene, { count = 90000, radius = 24, seed = 3 } = {})
     sh.fragmentShader =
       'varying vec3 vWP; varying float vH;\n' +
       TERRAIN_GLSL +
-      sh.fragmentShader.replace(
+      sh.fragmentShader
+        // 草葉是雙面的：背面也用朝上的法線打光，不然從背面看到的草葉會整片變黑
+        .replace(
+          '#include <normal_fragment_begin>',
+          'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;'
+        )
+        .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
          vec3 gc = grassCol(vWP.xz);

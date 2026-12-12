@@ -9,6 +9,7 @@ import { buildSmallTowns } from './smallTowns.js';
 import { buildTowerInterior } from './towerInterior.js';
 import { placements } from './placements.js';
 import { MAP_RADIUS } from '../../data/worldMap.js';
+import { terrainGeometry } from './height.js';
 
 /**
  * 建立第一層「試煉之地」（直徑 4 公里，版面在 data/worldMap.js）：
@@ -23,7 +24,7 @@ export function buildWorld(scene) {
   const constraints = [];
   const rand = seeded(7);
 
-  buildSky(scene, rand);
+  const sky = buildSky(scene, rand);
 
   const hemi = new THREE.HemisphereLight('#d4ebff', '#6f8a4a', 1.35);
   scene.add(hemi);
@@ -38,14 +39,18 @@ export function buildWorld(scene) {
   scene.add(sun, sun.target);
 
   // 地面：草色、土路、石板街、山岩、迷宮石板都在同一個 shader 裡依座標算出來（world/terrain.js）
-  const ground = mesh(new THREE.CircleGeometry(MAP_RADIUS + 400, 160), terrainMaterial(), { cast: false, receive: true });
-  ground.rotation.x = -Math.PI / 2;
-  scene.add(ground);
+  // 有起伏的地面網格（world/height.js）；外圈再墊一片平地，蓋到地圖外的山腳
+  const mat = terrainMaterial();
+  scene.add(mesh(terrainGeometry(), mat, { cast: false, receive: true }));
+  const under = mesh(new THREE.CircleGeometry(MAP_RADIUS + 400, 160), mat, { cast: false, receive: true });
+  under.rotation.x = -Math.PI / 2;
+  under.position.y = -0.3;
+  scene.add(under);
 
   buildStartTown(scene, obstacles, constraints);
   const { tunnelGate } = buildMountains(scene, obstacles, constraints);
   buildSmallTowns(scene, obstacles);
-  buildTowerInterior(scene, obstacles);
+  buildTowerInterior(scene, obstacles, constraints);
 
   // 野外植被：避開採集點、設施、傳送石
   const P = placements();
@@ -58,5 +63,5 @@ export function buildWorld(scene) {
 
   const grass = buildGrass(scene);
 
-  return { sun, hemi, obstacles, constraints, grass, scatter, tunnelGate };
+  return { sky, sun, hemi, obstacles, constraints, grass, scatter, tunnelGate };
 }

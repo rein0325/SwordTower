@@ -25,10 +25,10 @@ export function rarityClass(rarity, kind = 'text') {
 
 // 裝備欄（共 11 格）：武器 1 ＋ 防具 5（固定部位）＋ 飾品 5（耳環、戒指、手環、項鍊混放，各有上限）
 // 防具的身體部位沿用舊的 slot id 'armor'。
-export const SLOT_NAMES = { weapon: '武器', head: '頭部', armor: '身體', legs: '褲子', feet: '鞋子', hands: '手套', accessory: '飾品' };
+export const SLOT_NAMES = { weapon: '武器', offhand: '副手', head: '頭部', armor: '身體', legs: '褲子', feet: '鞋子', hands: '手套', accessory: '飾品' };
 export const ARMOR_SLOTS = ['head', 'armor', 'legs', 'feet', 'hands'];
 export const ACC_SLOTS = ['acc0', 'acc1', 'acc2', 'acc3', 'acc4'];
-export const EQUIP_SLOTS = ['weapon', ...ARMOR_SLOTS, ...ACC_SLOTS];
+export const EQUIP_SLOTS = ['weapon', 'offhand', ...ARMOR_SLOTS, ...ACC_SLOTS];
 export const ACC_KINDS = {
   earring: { name: '耳環', max: 2 },
   ring: { name: '戒指', max: 2 },
@@ -74,6 +74,8 @@ export const BASES = [
   { id: 'iron_boots', slot: 'feet', name: '鐵靴', level: 3, stats: { def: 5, hp: 8 } },
   { id: 'leather_gloves', slot: 'hands', name: '皮手套', level: 1, stats: { def: 2, crit: 0.02 } },
   { id: 'iron_gauntlets', slot: 'hands', name: '鐵護手', level: 3, stats: { def: 4, atk: 2 } },
+  { id: 'wood_buckler', slot: 'offhand', name: '木製圓盾', level: 1, stats: { def: 3, hp: 8 } },
+  { id: 'iron_kite', slot: 'offhand', name: '鐵製鳶盾', level: 3, stats: { def: 7, hp: 14 } },
   { id: 'copper_ring', slot: 'accessory', kind: 'ring', name: '銅戒指', level: 1, stats: { crit: 0.03 } },
   { id: 'bone_bracelet', slot: 'accessory', kind: 'bracelet', name: '獸骨手環', level: 1, stats: { atk: 2 } },
   { id: 'hunter_charm', slot: 'accessory', kind: 'earring', name: '獵人耳飾', level: 2, stats: { critDmg: 0.15 } },

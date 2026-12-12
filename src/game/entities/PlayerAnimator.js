@@ -133,6 +133,13 @@ export function animatePlayer(p, dt) {
       target = POSE.potion;
       leftArmX = -2.4;
       break;
+    case 'sit':
+      // 坐在長椅上：屁股落到座板高度（0.48），大腿往前伸，雙手放在腿上
+      bodyY = m.bodyPivot - 0.36;
+      bodyRX = -0.08;
+      leftArmX = -0.7;
+      target = { x: -0.7, y: 0, z: 0.1, sx: -1.2, sz: 0 };
+      break;
     case 'hurt':
       bodyRX = -0.35;
       break;
@@ -171,6 +178,9 @@ export function animatePlayer(p, dt) {
   if (p.state === 'dash') legSwing = Math.sin(t * 30) * 0.9;
   m.legs[0].rotation.x = lerp(m.legs[0].rotation.x, stride ? legSwing : airborne ? -legSwing : -legSwing * 0.5, 20 * dt);
   m.legs[1].rotation.x = lerp(m.legs[1].rotation.x, stride ? -legSwing : airborne ? legSwing * 0.8 : legSwing * 0.5, 20 * dt);
+  if (p.state === 'sit') {
+    for (const leg of m.legs) leg.rotation.x = lerp(leg.rotation.x, -1.35, 12 * dt);
+  }
   m.leftArm.rotation.x = lerp(m.leftArm.rotation.x, leftArmX, 12 * dt);
   m.leftArm.rotation.z = 0.15;
 

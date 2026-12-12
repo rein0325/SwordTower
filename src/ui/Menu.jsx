@@ -8,6 +8,9 @@ import { BAG_SIZE } from '../data/progression.js';
 import { PROFICIENCY_GROUPS } from '../data/lifeskills.js';
 
 // 右邊的選單列表
+/** 分頁旁邊顯示的快捷鍵（data/config.js › MENU_KEYS） */
+const NAV_KEY = { map: 'M', bag: 'B', weapon: 'V' };
+
 const TABS = [
   ['weapon', '裝備武器'],
   ['bag', '背包'],
@@ -91,7 +94,7 @@ function ItemTooltip({ hover }) {
 
 const isMythic = (item) => !!RARITY[item.rarity]?.rainbow;
 
-const SLOT_ICON = { weapon: '劍', head: '頭', armor: '甲', legs: '褲', feet: '鞋', hands: '手', accessory: '飾' };
+const SLOT_ICON = { weapon: '劍', offhand: '盾', head: '頭', armor: '甲', legs: '褲', feet: '鞋', hands: '手', accessory: '飾' };
 
 /** 角色示意圖左右兩排的格子：左邊防具、右邊飾品 */
 const LEFT_SLOTS = ARMOR_SLOTS;
@@ -158,6 +161,7 @@ function Silhouette() {
 /** 左邊：角色示意圖＋10 個裝備格（武器另外一格）＋數值 */
 function CharacterPanel({ hud, game, sel, onPick, hoverProps }) {
   const m = hud.menu;
+  const [attrHover, setAttrHover] = useState(null);
   const eq = m.equipment;
   const isSel = (slot) => sel?.from === 'equip' && sel.slot === slot;
   return (
@@ -182,6 +186,7 @@ function CharacterPanel({ hud, game, sel, onPick, hoverProps }) {
         <div className="cs-center">
           <Silhouette />
           <EquipSlot slot="weapon" label="武器" item={eq.weapon} game={game} sel={isSel('weapon')} onPick={onPick} hoverProps={hoverProps} />
+          <EquipSlot slot="offhand" label="副手" item={eq.offhand} game={game} sel={isSel('offhand')} onPick={onPick} hoverProps={hoverProps} />
         </div>
         <div className="cs-col-slots">
           {ACC_SLOTS.map((slot) => (
@@ -208,7 +213,7 @@ function CharacterPanel({ hud, game, sel, onPick, hoverProps }) {
       <div className="cs-stats">
         <div className="stat-table">
           {STAT_ORDER.map((k) => (
-            <div key={k} className="stat-line">
+            <div key={k} className={`stat-line ${attrHover && attrHover.attr.per[k] ? 'hl' : ''}`}>
               <span>{STATS[k].name}</span>
               <b>{k === 'critDmg' ? formatStat(k, 1 + m.stats[k]) : formatStat(k, m.stats[k])}</b>
             </div>
@@ -223,7 +228,13 @@ function CharacterPanel({ hud, game, sel, onPick, hoverProps }) {
             屬性點 <span className={`points ${hud.points ? 'has' : ''}`}>剩餘 {hud.points}</span>
           </div>
           {m.attrs.map((a) => (
-            <div key={a.id} className="cs-attr" title={`每點：${a.desc}`}>
+            <div
+              key={a.id}
+              className="cs-attr"
+              onMouseEnter={(e) => setAttrHover({ attr: a, x: e.clientX, y: e.clientY })}
+              onMouseMove={(e) => setAttrHover({ attr: a, x: e.clientX, y: e.clientY })}
+              onMouseLeave={() => setAttrHover(null)}
+            >
               <span>{a.name}</span>
               <b>{a.value}</b>
               <button className="btn-small" disabled={!hud.points} onClick={() => game.progression.allocate(a.id)}>
@@ -233,7 +244,35 @@ function CharacterPanel({ hud, game, sel, onPick, hoverProps }) {
           ))}
         </div>
       </div>
+      <AttrTooltip hover={attrHover} stats={m.stats} points={hud.points} />
     </aside>
+  );
+}
+
+/** 屬性點的懸浮視窗：加一點之後，對應的數值會從多少變多少 */
+function AttrTooltip({ hover, stats, points }) {
+  if (!hover) return null;
+  const a = hover.attr;
+  const show = (k, v) => (k === 'critDmg' ? formatStat(k, 1 + v) : formatStat(k, v));
+  const w = 240;
+  const left = hover.x + 18 + w > window.innerWidth ? hover.x - w - 12 : hover.x + 18;
+  return createPortal(
+    <div className="attr-tooltip" style={{ left, top: hover.y + 14, width: w }}>
+      <div className="attr-tt-title">
+        {a.name} <span>目前 {a.value} 點</span>
+      </div>
+      <div className="attr-tt-sub">加 1 點：</div>
+      {Object.entries(a.per).map(([k, v]) => (
+        <div key={k} className="attr-tt-row">
+          <span>{STATS[k].name}</span>
+          <b>
+            {show(k, stats[k])} → <em>{show(k, stats[k] + v)}</em>
+          </b>
+        </div>
+      ))}
+      {!points && <div className="attr-tt-note">目前沒有可用的屬性點（升級時獲得）</div>}
+    </div>,
+    document.body
   );
 }
 
@@ -438,7 +477,9 @@ function MapPage({ hud }) {
   return (
     <div className="tab-body map-page">
       <WorldMapCanvas map={hud.map} />
-      <div className="worldmap-hint">黑色是還沒探索的地方；走過就會亮起，也可以向起始之鎮的情報商購買地圖情報。</div>
+      <div className="worldmap-hint">
+        <span className="wm-wp" /> 傳送石（靠近按 E 傳送）　＋／－ 或滾輪放大縮小、拖曳移動　黑色是還沒探索的地方（走過就會亮起，也可以向情報商購買地圖情報）
+      </div>
     </div>
   );
 }
@@ -459,7 +500,7 @@ function SettingsPage({ hud, game }) {
         <b>{Math.round(s.volume * 100)}%</b>
       </div>
       <div className="set-row">
-        <span>視角（V 鍵也能切換）</span>
+        <span>視角</span>
         <div className="seg">
           {[
             ['first', '第一人稱'],
@@ -572,7 +613,9 @@ function QuestTab({ hud }) {
 }
 
 /**
- * Tab 選單：左邊角色示意圖（裝備格＋數值），中間是內容，右邊是選單列表。
+ * Tab 選單：打開時只有左邊角色示意圖（裝備格＋數值）與右邊的分頁列表；
+ * 點了分頁，內容才從分頁列表的右邊展開（再點一次同一頁就收起來）。關掉重開不記上次的分頁，
+ * 快捷鍵（M 地圖、B 背包、V 裝備武器）直接打開那一頁。
  * 選取狀態放在這一層，角色示意圖和背包頁共用（點飾品格再點背包裡的飾品＝放進那一格）。
  */
 export default function Menu({ hud, game }) {
@@ -582,24 +625,14 @@ export default function Menu({ hud, game }) {
 
   const pickSlot = (slot) => {
     setSel({ from: 'equip', slot });
-    if (slot === 'weapon') game.setMenuTab('weapon');
+    if (slot === 'weapon' || slot === 'offhand') game.setMenuTab(slot === 'weapon' ? 'weapon' : 'bag');
     else if (tab !== 'bag') game.setMenuTab('bag');
   };
 
   return (
     <div className="screen menu-screen">
-      <div className="menu-panel menu-v2">
+      <div className={`menu-panel menu-v2 ${tab ? 'has-content' : ''}`}>
         <CharacterPanel hud={hud} game={game} sel={sel} onPick={pickSlot} hoverProps={hoverProps} />
-        <main className="menu-content">
-          <h2 className="menu-title">{TABS.find(([id]) => id === tab)?.[1]}</h2>
-          {tab === 'weapon' && <WeaponPage hud={hud} game={game} sel={sel} setSel={setSel} hoverProps={hoverProps} />}
-          {tab === 'bag' && <BagPage hud={hud} game={game} sel={sel} setSel={setSel} hoverProps={hoverProps} />}
-          {tab === 'skills' && <SkillsTab hud={hud} />}
-          {tab === 'quests' && <QuestTab hud={hud} />}
-          {tab === 'map' && <MapPage hud={hud} />}
-          {tab === 'settings' && <SettingsPage hud={hud} game={game} />}
-          {tab === 'exit' && <ExitPage game={game} />}
-        </main>
         <nav className="menu-nav">
           {TABS.map(([id, name]) => (
             <button
@@ -607,10 +640,11 @@ export default function Menu({ hud, game }) {
               className={`menu-nav-item ${tab === id ? 'active' : ''} ${id === 'exit' ? 'exit' : ''}`}
               onClick={() => {
                 setSel(null);
-                game.setMenuTab(id);
+                game.setMenuTab(tab === id ? null : id);
               }}
             >
               {name}
+              {NAV_KEY[id] && <kbd>{NAV_KEY[id]}</kbd>}
             </button>
           ))}
           <div className="spacer" />
@@ -618,6 +652,18 @@ export default function Menu({ hud, game }) {
             關閉（Tab / Esc）
           </button>
         </nav>
+        {tab && (
+          <main className="menu-content">
+            <h2 className="menu-title">{TABS.find(([id]) => id === tab)?.[1]}</h2>
+            {tab === 'weapon' && <WeaponPage hud={hud} game={game} sel={sel} setSel={setSel} hoverProps={hoverProps} />}
+            {tab === 'bag' && <BagPage hud={hud} game={game} sel={sel} setSel={setSel} hoverProps={hoverProps} />}
+            {tab === 'skills' && <SkillsTab hud={hud} />}
+            {tab === 'quests' && <QuestTab hud={hud} />}
+            {tab === 'map' && <MapPage hud={hud} />}
+            {tab === 'settings' && <SettingsPage hud={hud} game={game} />}
+            {tab === 'exit' && <ExitPage game={game} />}
+          </main>
+        )}
       </div>
       <ItemTooltip hover={hover} />
     </div>

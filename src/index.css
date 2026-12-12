@@ -1067,3 +1067,135 @@ kbd {
 .shop-npc { font-weight: 800; margin-right: 12px; color: var(--anime-gold); }
 .shop-list { display: flex; flex-direction: column; gap: 6px; }
 .shop-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 8px; background: #ffffff08; }
+
+/* 攻略之碑（ui/StelePanel.jsx） */
+.stele-panel { width: min(620px, 94vw); }
+.stele-now { color: #cfd8e6; font-size: 14px; }
+.stele-list { display: flex; flex-direction: column; gap: 10px; }
+.stele-row { padding: 12px 14px; border-radius: 10px; background: #ffffff0a; border: 1px solid #ffffff14; }
+.stele-row.clear { border-color: #f2cf6a66; }
+.stele-row.locked { opacity: 0.5; }
+.stele-head { display: flex; justify-content: space-between; align-items: baseline; }
+.stele-state { font-size: 13px; font-weight: 700; color: #cfd8e6; }
+.stele-row.clear .stele-state { color: var(--anime-gold); }
+.stele-row.open .stele-state { color: #7fd8ff; }
+.stele-checks { list-style: none; margin: 8px 0 0; padding: 0; font-size: 14px; color: #aab6c8; }
+.stele-checks li.done { color: #e8e2d4; }
+
+/* =====================================================================
+   介面主題：白色、偏透明（毛玻璃）。所有 .menu-panel（Tab 選單、製作、商店、攻略之碑）、
+   對話框、物品／屬性懸浮視窗都套用這一段；文字改深色。
+   ===================================================================== */
+:root {
+  --ui-glass: rgba(255, 255, 255, 0.72);
+  --ui-glass-strong: rgba(255, 255, 255, 0.82);
+  --ui-ink: #1d2a3b;
+  --ui-sub: #5a6a80;
+  --ui-line: rgba(29, 42, 59, 0.14);
+  --ui-tint: rgba(29, 42, 59, 0.05);
+  --ui-tint-hover: rgba(47, 134, 214, 0.12);
+  --ui-accent: #2f86d6;
+}
+.menu-screen { background: rgba(10, 18, 30, 0.25); backdrop-filter: blur(3px); }
+.menu-panel,
+.dialog-box,
+.item-tooltip .item-card,
+.attr-tooltip {
+  background: var(--ui-glass) !important;
+  backdrop-filter: blur(14px) saturate(1.2);
+  color: var(--ui-ink);
+  border: 1px solid rgba(255, 255, 255, 0.85) !important;
+  box-shadow: 0 0 0 1px var(--ui-line), 0 18px 50px rgba(10, 20, 40, 0.35) !important;
+}
+.item-tooltip .item-card, .attr-tooltip { background: var(--ui-glass-strong) !important; }
+.menu-panel::before { background: linear-gradient(90deg, var(--ui-accent), #8fd3ff 45%, #ffd76a); }
+/* 亮色的稀有度字（白、黃、綠）加一圈深色描邊，在白底上看得清楚 */
+.menu-panel [style*='color'], .item-tooltip [style*='color'], .dialog-box [style*='color'] {
+  text-shadow: -1px -1px 0 #1d2a3b, 1px -1px 0 #1d2a3b, -1px 1px 0 #1d2a3b, 1px 1px 0 #1d2a3b;
+}
+.menu-panel .menu-title, .menu-panel h2, .menu-panel h3 { color: var(--ui-ink); }
+.menu-panel .cs-panel { background: linear-gradient(180deg, rgba(47, 134, 214, 0.08), transparent 60%); border-right: 1px solid var(--ui-line); }
+.menu-panel .menu-nav { border-left: none; border-right: 1px solid var(--ui-line); background: rgba(255, 255, 255, 0.25); }
+.menu-panel .menu-nav-item { background: var(--ui-tint); color: var(--ui-ink); display: flex; align-items: center; justify-content: space-between; }
+.menu-panel .menu-nav-item:hover { background: var(--ui-tint-hover); }
+.menu-panel .menu-nav-item.active { background: linear-gradient(90deg, rgba(47, 134, 214, 0.35), rgba(47, 134, 214, 0.06)); border-left-color: var(--ui-accent); }
+.menu-panel .menu-nav-item.exit { color: #c0392b; }
+.menu-nav-item kbd { font: 700 11px/1 sans-serif; letter-spacing: 0; padding: 3px 6px; border-radius: 4px; background: rgba(29, 42, 59, 0.1); color: var(--ui-sub); }
+.menu-panel .btn-small, .dialog-box .btn-small { background: rgba(255, 255, 255, 0.7); border-color: var(--ui-line); color: var(--ui-ink); }
+.menu-panel .btn-small:hover:not(:disabled) { background: #fff; }
+.menu-panel .btn-small.primary { background: var(--ui-accent); color: #fff; border-color: #1f6fb8; }
+.menu-panel .btn-small.danger { color: #c0392b; }
+.menu-panel .cs-slot, .menu-panel .bag-slot, .menu-panel .equip-slot, .menu-panel .material, .menu-panel .quest-entry,
+.menu-panel .attr-row, .menu-panel .shop-row, .menu-panel .stele-row, .menu-panel .cs-thumb, .menu-panel .equip-thumb,
+.menu-panel .item-card, .menu-panel .seg button, .dialog-box .dialog-opt, .dialog-box .dialog-quest {
+  background: var(--ui-tint);
+  border-color: var(--ui-line);
+  color: var(--ui-ink);
+}
+.menu-panel .cs-slot:hover, .menu-panel .bag-slot:hover, .dialog-box .dialog-opt:hover { background: var(--ui-tint-hover); }
+.menu-panel .bag-slot.empty { border-color: var(--ui-line); }
+.menu-panel .cs-slot.sel, .menu-panel .equip-slot.sel, .menu-panel .bag-slot.sel { outline: 2px solid var(--ui-accent); box-shadow: none; }
+.menu-panel .seg button.on { background: rgba(47, 134, 214, 0.25); border-color: var(--ui-accent); }
+.menu-panel .cs-label, .menu-panel .equip-label, .menu-panel .item-meta, .menu-panel .cs-acc-limits, .menu-panel .points,
+.menu-panel .muted, .menu-panel .worldmap-hint, .menu-panel .item-compare-note, .menu-panel .attr-desc,
+.menu-panel .tab-body h3 .sub, .menu-panel .quest-status, .menu-panel .quest-desc, .menu-panel .item-desc, .menu-panel .item-look,
+.menu-panel .stat-line span, .menu-panel .stele-now, .dialog-box .dq-line { color: var(--ui-sub); }
+.menu-panel .item-stat.missing { color: #9aa6b6; }
+.menu-panel .item-stat em.up { color: #1e9e4a; }
+.menu-panel .item-stat em.down { color: #c0392b; }
+.menu-panel .stat-line { border-bottom-color: var(--ui-line); }
+.menu-panel .cs-stats { border-top-color: var(--ui-line); }
+.menu-panel .cs-ghost { color: rgba(29, 42, 59, 0.3); }
+.menu-panel .cs-who span, .menu-panel .cs-col, .menu-panel .cs-col small, .menu-panel .points.has, .menu-panel .quest-obj, .menu-panel .shop-npc { color: #b7791f; }
+.menu-panel .xp-track { background: rgba(29, 42, 59, 0.1); }
+.menu-panel .cs-figure { filter: drop-shadow(0 0 6px rgba(47, 134, 214, 0.35)); }
+.menu-panel .detail { border-left-color: var(--ui-line); }
+.menu-panel .settings-page .set-row { border-bottom-color: var(--ui-line); }
+.dialog-box .dialog-name { color: #2e8b57; }
+.dialog-box .dialog-opt.hl { color: #b7791f; border-color: rgba(183, 121, 31, 0.5); }
+
+/* Tab 選單：打開時只有角色＋分頁列表，點了分頁內容才從右邊展開 */
+.menu-panel.menu-v2 { width: auto; max-width: 97vw; }
+.menu-panel.menu-v2.has-content { width: min(1320px, 97vw); }
+.menu-panel.menu-v2 .menu-content { animation: menuSlide 0.18s ease-out; }
+@keyframes menuSlide {
+  from { opacity: 0; transform: translateX(-16px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* 屬性點的懸浮視窗 */
+.attr-tooltip { position: fixed; z-index: 50; pointer-events: none; padding: 10px 12px; border-radius: 10px; font-size: 13px; }
+.attr-tt-title { font-weight: 800; font-size: 14px; margin-bottom: 4px; }
+.attr-tt-title span { font-weight: 400; font-size: 12px; color: var(--ui-sub); margin-left: 6px; }
+.attr-tt-sub { font-size: 12px; color: var(--ui-sub); margin-bottom: 2px; }
+.attr-tt-row { display: flex; justify-content: space-between; padding: 2px 0; }
+.attr-tt-row em { font-style: normal; color: #1e9e4a; }
+.attr-tt-note { margin-top: 6px; font-size: 11px; color: #c0392b; }
+.cs-attr { cursor: help; border-radius: 5px; padding: 2px 4px; }
+.menu-panel .cs-attr:hover { background: var(--ui-tint-hover); }
+.menu-panel .stat-line.hl { background: rgba(47, 134, 214, 0.14); border-radius: 4px; }
+.menu-panel .stat-line.hl span { color: var(--ui-accent); font-weight: 700; }
+
+/* 地圖頁：放大縮小 */
+.worldmap-wrap { position: relative; display: inline-block; }
+.worldmap-canvas.grab { cursor: grab; }
+.worldmap-canvas.grab:active { cursor: grabbing; }
+.worldmap-zoom { position: absolute; right: 6px; top: 6px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.worldmap-zoom span { font-size: 12px; font-weight: 800; }
+.worldmap-zoom .btn-small { width: 34px; padding: 4px 0; }
+.map-page .worldmap-wrap { width: min(560px, 100%); }
+.map-page .worldmap-canvas { width: 100%; }
+.menu-panel .menu-nav-item { white-space: nowrap; letter-spacing: 1px; }
+.menu-panel.menu-v2 .menu-nav { width: 168px; }
+.menu-panel .cs-slot.empty { opacity: 1; }
+
+/* HUD 也跟著白色半透明（字保留描邊，疊在 3D 畫面上仍看得清楚） */
+.hud-player {
+  background: linear-gradient(100deg, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0.26) 70%, rgba(255, 255, 255, 0) 100%);
+  backdrop-filter: blur(6px);
+}
+.interact-prompt, .toast, .qt-item, .buff-chip {
+  background: rgba(255, 255, 255, 0.3);
+  backdrop-filter: blur(6px);
+}
+.interact-prompt { border-color: rgba(255, 255, 255, 0.8); }

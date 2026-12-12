@@ -95,6 +95,7 @@ SAO/
    ├─ game/
    │  ├─ Game.js           組裝、主迴圈、流程狀態（新遊戲／繼續／暫停／選單／結束）
    │  ├─ devTools.js       開發模式測試指令 window.__dev（備份存檔、傳送、自由鏡頭、俯瞰、檢查被擋住）
+   │  ├─ debug/DebugMode.js 除錯版（/debug.html）：存檔分開、直接進遊戲、傳送、加速、飛行穿牆、無敵、畫面上顯示錯誤
    │  │
    │  ├─ core/
    │  │  ├─ EventBus.js    事件匯流排（on / emit）
@@ -157,17 +158,22 @@ SAO/
    │  │  ├─ world.js       組裝整個樓層：光源、地面、城鎮、山脈、高塔、植被
    │  │  ├─ layout.js      道路、隧道、山脈的幾何判定（roadDist、inTunnel、inMountain、isBuiltUp）
    │  │  ├─ kit.js         建築積木組（合併網格＋描邊外殼）、rectCollider
-   │  │  ├─ startTown.js   起始之鎮（護城河、城牆、四座城門與橋、市集、教堂、沿街民宅）
-   │  │  ├─ startStreets.js 起始之鎮街道網（扭曲棋盤格＋主街＋廣場）；terrain.js 的磚塊街、小地圖、蓋房子共用
-   │  │  ├─ mountains.js   山脈、礦坑隧道（支道、柵欄 tunnelGate）、苔岩廣場、外圈斷崖
-   │  │  ├─ smallTowns.js  礦工小鎮、迷宮廢墟、塔下小鎮、高塔外觀
-   │  │  ├─ mazeLayout.js  塔周圍的環形迷宮版面
-   │  │  ├─ towerLayout.js 高塔內部版面（三層迷宮＋王座之間、塔門位置）、towerAreaAt
+   │  │  ├─ startTown.js   起始之鎮（護城河、城牆、四座城門與橋、沿街民宅）
+   │  │  ├─ townCenter.js  起始之鎮中心（祭壇、廣場柱廊、黑鐵宮、花園、市集、酒館、教堂、西街商店、路燈）
+   │  │  ├─ townParts.js   城鎮共用零件（材質、房屋、攤販、菜園、柴堆、招牌）
+   │  │  ├─ startStreets.js 起始之鎮配置 TOWN 與街道網；terrain.js 的磚塊街、小地圖、蓋房子共用
+   │  │  ├─ mountains.js   山脈、礦坑隧道建模（迷宮坑道、柵欄 tunnelGate）、苔岩廣場、外圈斷崖
+   │  │  ├─ tunnelLayout.js 礦坑迷宮版面（節點格子＋深度優先迷宮＋環路，通道中間折彎）
+   │  │  ├─ height.js      地形起伏：高度表 heightAt、地面網格 terrainGeometry、shader 用的 HEIGHT_GLSL
+   │  │  ├─ smallTowns.js  礦工小鎮、塔下小鎮、高塔外觀
+   │  │  ├─ towerLayout.js 高塔內部版面（三層圓形洞窟迷宮＋王座之間、塔門位置）、towerAreaAt、towerCapDist
    │  │  ├─ towerInterior.js 高塔內部建模與碰撞
    │  │  ├─ placements.js  怪物群、採集點、設施、傳送石的撒放規則
    │  │  ├─ scatter.js     分區塊的樹、岩石、草叢（玩家附近才生成）
    │  │  ├─ mapData.js     小地圖／大地圖用的區域格與線條
-   │  │  ├─ sky.js         漸層天空（畫上的雲）、霧
+   │  │  ├─ sky.js         天空圓頂（shader 漸層＋雲、星星、太陽）、第二層底部岩盤 buildCeiling、霧
+   │  │  ├─ grassMask.js   建築底下不長草的遮罩（Kit 自動登記 bareQuad / bareCircle）
+   │  │  ├─ benches.js     長椅模型與座位 SEATS
    │  │  ├─ terrain.js     地面配色 shader（區域色、土路、城鎮石板、迷宮、池塘）、跟著玩家的草地
    │  │  ├─ foliage.js     樹冠：很多片葉子貼圖堆成的蓬鬆樹冠
    │  │  └─ materials.js   卡通材質、mesh 工具、固定亂數
@@ -216,7 +222,7 @@ model、data ──不依賴──▶ 任何其他模組
 | 傷害計算 | `systems/CombatSystem.js` › `damageEnemy()`；熟練度倍率在 `playerAttack()` 乘上 | 能力值（`data/progression.js`）、`PLAYER.staggerBonus` |
 | 主動技能 R／T／F／G（目前只有 R 旋風斬，T F G 是空格） | `entities/Player.js` › `trySkill()`、`update()` 的 `skill`；冷卻與段數由 `systems/ProficiencySystem.js` › `whirlwind()` 決定 | `PLAYER.skill`、`WHIRLWIND_EXTRA_HIT` |
 | 衝刺（Shift，前段無敵；按住持續奔跑） | `entities/Player.js` › `tryDash()`、`update()` 的 `dash`、`isInvulnerable()` | `PLAYER.dash` |
-| 跳躍（空白鍵） | `entities/Player.js` › `tryJump()`、`updateVertical()`（可站上有高度的岩石 `collision.groundAt`） | `PLAYER.jump` |
+| 跳躍（空白鍵） | `entities/Player.js` › `tryJump()`、`updateVertical()`（地面高度 `collision.groundAt` = 地形 `world/height.js` › `heightAt` ＋站得上去的岩石、台階；走上坡、台階每秒最多 6 m 平順移動） | `PLAYER.jump` |
 | 格檔判定總入口 | `systems/CombatSystem.js` › `enemyAttackPlayer()` | `PLAYER.block` |
 | 完美格檔／普通格檔／破防 | `systems/CombatSystem.js` › `perfectParry()`、`normalBlock()`、`guardBreak()` | `PLAYER.block` |
 | 開始格檔 | `entities/Player.js` › `startBlock()` | — |
@@ -299,7 +305,10 @@ model、data ──不依賴──▶ 任何其他模組
 | 對話內容與選項 | `systems/DialogSystem.js` › `build()`、`action()` | `NPCS[].greeting`、`QUESTS[].desc / completeText` |
 | 對話框介面 | `ui/Menu.jsx` › `Dialog` | — |
 | 藥師休息 | `systems/DialogSystem.js` › `action()` 的 `heal` | `NPCS[].service: 'heal'` |
-| 城鎮場景 | `world/startTown.js`（街道網 `world/startStreets.js`；房子山牆用 `Kit.prism` 三角柱）、`world/smallTowns.js` | `data/worldMap.js` › `START_TOWN`、`MINE_TOWN`、`TOWER_TOWN` |
+| 旅館住宿（回滿＋存檔） | `systems/DialogSystem.js` › `action()` 的 `inn` | `NPCS[].service: 'inn'`（旅館老闆 博恩） |
+| 攻略之碑（黑鐵宮） | `systems/TownSystem.js`（`floors`、`progressText`、`openStele`、`recordClear`）；石碑 `entities/Stele.js`（`refresh` 重畫刻字）；面板 `ui/StelePanel.jsx`；`game.state = 'stele'` | `data/floors.js` › `FLOORS`、`LOCKED_SHOWN`；首次攻略日期 `char.flags.floorClears` |
+| 隱藏 NPC（情報商 薇拉） | `systems/TownSystem.js` › `update()`、`npcVisible()`；地圖過濾在 `HudSnapshot.js` | `NPCS[].hidden`；找到的記在 `char.flags.foundNpcs` |
+| 城鎮場景 | `world/startTown.js`、`world/townCenter.js`、`world/townParts.js`（配置 `world/startStreets.js` › `TOWN`；房子山牆用 `Kit.prism` 三角柱）、`world/smallTowns.js` | `data/worldMap.js` › `START_TOWN`、`MINE_TOWN`、`TOWER_TOWN` |
 | 安全區判定與提示 | `systems/SafeZoneSystem.js` › `zoneAt()`、`isSafe()`、`update()` | `data/worldMap.js` › `SAFE_ZONES` |
 | 敵人進不了城鎮 | `systems/SafeZoneSystem.js` › `pushOut()`（由 CollisionSystem 呼叫） | — |
 | 城鎮內不受傷 | `systems/CombatSystem.js` › `enemyAttackPlayer()` 開頭 | — |
@@ -315,7 +324,8 @@ model、data ──不依賴──▶ 任何其他模組
 | 山脈、礦坑隧道、苔岩廣場、隧道柵欄 | `world/mountains.js` › `buildMountains()`（回傳 `tunnelGate.setOpen()`） |
 | 高塔內部 | `world/towerLayout.js`（版面）、`world/towerInterior.js`（建模）、`systems/TowerSystem.js`（進出、樓梯） |
 | 遠景不被霧吃掉（山、高塔） | `world/materials.js` › `farFog(mat, k)` |
-| 天空、霧 | `world/sky.js` › `buildSky()` |
+| 天空、霧、第二層底部 | `world/sky.js` › `buildSky()`、`buildCeiling()`；日夜 `systems/DayNightSystem.js`（週期 `DAY_NIGHT.period` 秒，清晨／白天／黃昏／夜晚四組顏色依 `TIMELINE` 內插，同時改天空、霧、太陽光） |
+| 長椅、城門警衛 | `systems/TownLifeSystem.js`（`seats`、`guards`、`sit()`）、`world/benches.js`、`entities/Guard.js` |
 | 地面顏色（區域色、土路、城鎮石板、迷宮、池塘） | `world/terrain.js` › `TERRAIN_GLSL`（`groundCol`、`roadMask`、`arenaMask`、`mountMask`） |
 | 草地（固定數量、跟著玩家環繞；塔內隱藏） | `world/terrain.js` › `buildGrass()`；每幀 `Game.frame()` 呼叫 `world.grass.update()` |
 | 區域名稱、隧道／塔內變暗 | `systems/ZoneSystem.js` |
@@ -326,7 +336,7 @@ model、data ──不依賴──▶ 任何其他模組
 | 傳送石 | `systems/WaypointSystem.js`、`entities/Waypoint.js` |
 | 樹冠 | `world/foliage.js` › `buildCanopies()` |
 | 後製（環境光遮蔽、光暈、調色、暗角） | `fx/PostFX.js`（`hideSeeThroughFromAO`：算環境光遮蔽時藏起透明物件與 Sprite，避免煙塵變成黑方塊）；雙面的草、葉、花用 `foliage.js` › `NO_FLIP_NORMAL` 讓背面不變黑；自訂 shader 位置的物件（草、樹冠）用 `terrain.js` › `skipInOverridePasses()` 避開環境光遮蔽的替代材質 |
-| 第一／第三人稱鏡頭、滑鼠視角、靈敏度、眼睛高度 | `systems/CameraController.js` › `update()` → `updateFirst()`（`EYE`）／`updateThird()`（`THIRD_DIST`）；切換 `toggleMode()`（V 鍵，`game.camera.mode`） |
+| 第一／第三人稱鏡頭、滑鼠視角、靈敏度、眼睛高度 | `systems/CameraController.js` › `update()` → `updateFirst()`（`EYE`）／`updateThird()`（`THIRD_DIST`）；切換 `toggleMode()`（設定頁，`game.camera.mode`；V 鍵已改為選單快捷） |
 | 切換人稱時的顯示 | `Player.updatePose()`（身體與刀光只在第三人稱顯示）、`Game.frame()`（`post.overlayPass` 只在第一人稱畫手臂）、`Hud.jsx` 準心只在第一人稱 |
 | 第一人稱手臂與武器動作 | `entities/ViewModel.js` › `targetPose()`（`REST`、`SWING_POSES`）；武器 `setWeapon()`、護腕 `setArmor()` |
 | 準心 | `ui/Hud.jsx`；樣式 `.crosshair` |
@@ -447,17 +457,19 @@ Game.loop()                          requestAnimationFrame
 | `boot` | 登入演出「登塔同步」（`ui/BootSequence.jsx`），每次進遊戲都播；新遊戲（或舊存檔沒有名字）會停在「識別名稱」等玩家輸入，任意鍵跳過 | `newGame()` / `continueGame()` › `startBoot(isNew)`；結束時演出呼叫 `finishBoot(name)` → 存檔 → `enterPlay()` |
 | `playing` | 遊戲中 | `enterPlay()`（`finishBoot()`、`resume()`、`respawn()`） |
 | `paused` | 暫停 | 遊戲中滑鼠鎖定被解除（Esc） |
-| `menu` | 角色／背包／任務面板（遊戲暫停） | `openMenu()` |
+| `menu` | Tab 選單（遊戲暫停）：先只顯示角色＋分頁列表，點分頁才展開內容（`game.menuTab`，關掉重開會清空）；M／B／V 直接開地圖／背包／裝備武器分頁（`config.js` › `MENU_KEYS`），同一個鍵再按一次關閉 | `openMenu(tab)` |
 | `dialog` | NPC 對話（遊戲暫停） | `dialogs.open()` |
 | `craft` | 製作介面（遊戲暫停） | `crafting.open()` |
-| `map` | 大地圖（遊戲暫停） | M 鍵 › `openOverlay('map')` |
+| `stele` | 攻略之碑面板（遊戲暫停） | 黑鐵宮石碑前按 E › `town.openStele()` |
 | `ending` | 死亡或首殺鏽牙領主後的緩衝演出 | `beginEnding()` |
 | `dead` | 死亡畫面 | `ending` 結束 |
 | `victory` | 第一層攻略完成畫面（首次擊敗鏽牙領主） | `ending` 結束 |
 
 ### 5.4 玩家狀態（`Player.state`）
 
-`idle` / `move` / `attack` / `skill` / `dash` / `block` / `potion` / `work` / `hurt` / `guardbreak` / `dead`
+`idle` / `move` / `attack` / `skill` / `dash` / `block` / `potion` / `work` / `sit` / `hurt` / `guardbreak` / `dead`
+
+- `sit`：坐在長椅上（`Player.sitAt(seat)`，由 `TownLifeSystem` 的 E 互動進入）。移動、空白鍵、E、攻擊都會站起來；坐著時 `CollisionSystem` 不推擠玩家。
 
 - `work`：採集、挖礦、釣魚中，`Player.workKind` 記錄是哪一種。移動會回到 `idle`，攻擊或衝刺會直接切換狀態，`GatheringSystem` 發現玩家不在 `work` 就取消採集。
 
@@ -477,8 +489,11 @@ idle（在出生點半徑 cfg.wander 內遊蕩：走到隨機點、停 2–6 秒
   │                                     │                         ▼
 return ◀──玩家進安全區／太遠／超出範圍──┘                    lunge（衝撞）──▶ recover ──▶ chase
                                                                    │
-被打：flinch   被完美格檔：stagger   死亡：dead ──重生時間到──▶ idle
+被打：flinch   被完美格檔：stagger   死亡：dead ──重生時間到且玩家離出生點夠遠──▶ idle
 ```
+
+- 遊蕩、回家距離只算水平距離（`Enemy.homeDist()`），丘陵上不會因為高低差一直來回打轉。
+- 重生 `Enemy.pickRespawn()`：玩家離原出生點超過 `RESPAWN_FAR`（70m）才在原點重生；否則在原點周圍 20–50m 找同一區、不在安全區、沒被擋住的點，找不到就繼續等。礦坑與塔內只等玩家走遠。
 
 攻擊預告規則：**所有怪物（含 BOSS）一律用眼睛閃紅光**提示格檔時機，身體不變色。命中前 `attack.flashLead` 秒眼睛轉紅並發光，蓄力前段只有微弱紅光。受擊時的全身白閃不是攻擊預告。
 
@@ -618,7 +633,7 @@ dormant ──玩家靠近或攻擊它──▶ idle ──▶ chooseAction()
 - 完整設計見 `docs/第一層設計.md`；數值在 `data/worldMap.js`。
 - 圓形地圖半徑 2000（`MAP_RADIUS`），+x 東、-z 北。斜軸 u 從西南指向東北：`toWorld(u, v)`、`toAxis(x, z)`。
 - 起始之鎮 `(-1061, 1061)` 半徑 250；苔岩廣場 u = 118；山脈 u 150–400，隧道是唯一通道；礦工小鎮 u = 470；高塔 u = 1600 `(1131, -1131)`。
-- 高塔內部在圈外 `TOWER_INSIDE`（x 0 起、z 6000），三層迷宮沿 x 相隔 160，第四格是王座之間。玩家在塔內時 `player.area` = `tower1..3 / towerTop`。
+- 高塔內部在圈外 `TOWER_INSIDE`（x 0 起、z 6000），三層迷宮（每層 16×16 格、每格 7 m）沿 x 相隔 200，第四格是王座之間。玩家在塔內時 `player.area` = `tower1..3 / towerTop`。
 - 面向角度 `facing`：0 = 面向 +Z（南），π = 面向 -Z（北）。
 
 ### 6.7 熟練度
@@ -866,6 +881,12 @@ __dev.top();                         // 起始之鎮俯瞰（自動關霧）
 __dev.blocked();                     // NPC 離最近建築多遠（被擋住會標出來）
 __dev.end();                         // 還原玩家存檔、恢復鏡頭與霧
 ```
+
+**除錯版**：開 `http://localhost:5173/debug.html`（或 `npm run debug`）。和正式版同一份程式，`debug.html` 設 `window.__TOWER_DEBUG`，`App.jsx` 看到就呼叫 `installDebugMode`（`game/debug/DebugMode.js`）：
+- 存檔用 `project-tower-save-v1-debug`（`SaveSystem.key`），不動正式存檔；跳過標題與登入演出。
+- 數字鍵 1~0 傳送（起始之鎮、礦工小鎮、苔岩廣場、礦坑南／北口、塔下小鎮、高塔 1~3 樓、塔頂）；`=` / `-` 移動速度 ×1~×32（改 `PLAYER.walkSpeed/runSpeed`）。
+- N 飛行穿牆（包 `player.updateVertical`、`collision.resolve`；空白上升、X 下降）；K 無敵（預設開，包 `takeHit`、`guardBreak`）；O 霧；`` ` `` 說明；Delete 清除錯誤。
+- 錯誤、未處理的 Promise、`console.error/warn` 都顯示在畫面上方，同樣訊息合併計數；左下角顯示座標、地面高度、區域、怪物數、FPS。`window.__debug` 可從主控台操作。
 
 開發模式下遊戲實例掛在 `window.__game`，可以在瀏覽器開發者工具的 Console 操作：
 

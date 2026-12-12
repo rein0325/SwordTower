@@ -7,7 +7,7 @@ const SAVE_KEY = 'project-tower-save-v1';
 export class SaveSystem {
   constructor(game) {
     this.game = game;
-    this.key = SAVE_KEY;
+    this.key = window.__TOWER_DEBUG ? SAVE_KEY + '-debug' : SAVE_KEY; // 除錯版（debug.html）用自己的存檔
     this.hasSave = !!this.read();
     game.events.on('progress', () => this.save());
   }

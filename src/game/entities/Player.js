@@ -74,6 +74,17 @@ export class Player {
     return this.invuln > 0;
   }
 
+  /** 坐到長椅的座位上（TownLifeSystem 呼叫） */
+  sitAt(seat) {
+    if (this.dead) return;
+    this.seat = seat;
+    this.pos.x = seat.x;
+    this.pos.z = seat.z;
+    this.vel.set(0, 0, 0);
+    this.facing = seat.ry;
+    this.setState('sit');
+  }
+
   setState(s) {
     this.state = s;
     this.stateTime = 0;
@@ -334,6 +345,20 @@ export class Player {
         if (tryAttack() || tryDash()) break;
         break;
       }
+      case 'sit': {
+        // 坐在長椅上：移動、跳、E 都會站起來（往前站出長椅）
+        const up = moveLen > 0.1 || input.consume('Space') || input.consume('KeyE') || input.consume('Mouse0');
+        this.pos.x = this.seat.x;
+        this.pos.z = this.seat.z;
+        this.facing = this.seat.ry;
+        if (up) {
+          this.pos.x += Math.sin(this.seat.ry) * 0.8;
+          this.pos.z += Math.cos(this.seat.ry) * 0.8;
+          this.seat = null;
+          this.setState('idle');
+        }
+        break;
+      }
       case 'hurt':
         if (this.stateTime >= PLAYER.hurtTime) this.setState('idle');
         break;
@@ -366,7 +391,9 @@ export class Player {
         this.onGround = true;
       }
     } else {
-      this.pos.y = ground;
+      // 走上（下）台階或坡：每秒最多 6 公尺地平順移動，不會一格一格跳
+      const step = 6 * dt;
+      this.pos.y = Math.abs(ground - this.pos.y) <= step ? ground : this.pos.y + Math.sign(ground - this.pos.y) * step;
       this.vy = 0;
     }
   }

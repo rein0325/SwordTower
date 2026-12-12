@@ -276,3 +276,10 @@ export const WORLD = {
   enemyLeash: 30, // 一般怪物離開出生點超過這個距離就回去
   bossLeash: 34, // BOSS 離開出生點超過這個距離就回去並回滿血
 };
+
+/** 直接打開選單某一頁的快捷鍵（Tab／C／I 打開空白選單） */
+export const MENU_KEYS = [
+  ['KeyM', 'map'],
+  ['KeyB', 'bag'],
+  ['KeyV', 'weapon'],
+];

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { heightAt } from '../world/height.js';
 import { RARITY } from '../../data/items.js';
 
 /** 地上的裝備掉落物：依稀有度顯示不同顏色的光柱，靠近自動撿取 */
@@ -23,7 +24,9 @@ export class LootManager {
     core.position.y = 0.6;
     g.add(beam, core);
     const a = Math.random() * Math.PI * 2;
-    g.position.set(pos.x + Math.sin(a) * 0.8, 0, pos.z + Math.cos(a) * 0.8);
+    const lx = pos.x + Math.sin(a) * 0.8;
+    const lz = pos.z + Math.cos(a) * 0.8;
+    g.position.set(lx, heightAt(lx, lz), lz);
     this.scene.add(g);
     this.drops.push({ g, core, beam, item, t: Math.random() * 10, age: 0 });
   }

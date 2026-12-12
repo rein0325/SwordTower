@@ -1,10 +1,11 @@
+import { MENU_KEYS } from '../data/config.js';
 import { useEffect } from 'react';
 import Menu, { Dialog } from './Menu.jsx';
 import CraftPanel from './CraftPanel.jsx';
-import WorldMap from './WorldMap.jsx';
 import Minimap from './Minimap.jsx';
 import BootSequence from './BootSequence.jsx';
 import ShopPanel from './ShopPanel.jsx';
+import StelePanel from './StelePanel.jsx';
 
 const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
@@ -136,12 +137,15 @@ export default function Hud({ hud, game }) {
   useEffect(() => {
     const onKey = (e) => {
       const s = game.current?.state;
+      const shortcut = MENU_KEYS.find(([k]) => k === e.code);
       if (s === 'menu' && ['Escape', 'Tab', 'KeyC', 'KeyI'].includes(e.code)) {
         e.preventDefault();
         game.current.resume();
-      } else if ((s === 'dialog' || s === 'craft' || s === 'shop') && e.code === 'Escape') {
-        game.current.resume();
-      } else if (s === 'map' && ['Escape', 'KeyM'].includes(e.code)) {
+      } else if (s === 'menu' && shortcut) {
+        // 選單裡再按 M／B／V：已經在那一頁就關閉，否則切過去
+        if (game.current.menuTab === shortcut[1]) game.current.resume();
+        else game.current.setMenuTab(shortcut[1]);
+      } else if ((s === 'dialog' || s === 'craft' || s === 'shop' || s === 'stele') && e.code === 'Escape') {
         game.current.resume();
       }
     };
@@ -215,9 +219,9 @@ export default function Hud({ hud, game }) {
 
       {hud.state === 'menu' && hud.menu && <Menu hud={hud} game={g()} />}
       {hud.state === 'dialog' && <Dialog hud={hud} game={g()} />}
-      {hud.state === 'map' && <WorldMap map={hud.map} onClose={() => g()?.resume()} />}
       {hud.state === 'craft' && hud.craft && <CraftPanel craft={hud.craft} game={g()} />}
       {hud.state === 'shop' && hud.shop && <ShopPanel shop={hud.shop} game={g()} />}
+      {hud.state === 'stele' && hud.stele && <StelePanel stele={hud.stele} onClose={() => g()?.resume()} />}
 
       {hud.state === 'paused' && (
         <div className="screen">

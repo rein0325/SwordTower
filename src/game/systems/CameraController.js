@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { heightAt } from '../world/height.js';
 import { PLAYER } from '../../data/config.js';
 
 const _look = new THREE.Vector3();
@@ -85,7 +86,6 @@ export class CameraController {
     if (g.state === 'playing') {
       this.yaw -= m.x * this.sensitivityX;
       this.pitch = this.clampPitch(this.pitch + m.y * this.sensitivityY);
-      if (g.input.consume('KeyV')) this.toggleMode();
     }
     if (g.state === 'title') this.yaw += realDt * 0.08; // 標題畫面緩慢環顧
 
@@ -94,8 +94,10 @@ export class CameraController {
 
     // 陰影只算玩家附近，太陽跟著玩家移動
     const sun = g.world.sun;
-    sun.position.set(p.pos.x + 18, 30, p.pos.z + 12);
-    sun.target.position.set(p.pos.x, 0, p.pos.z);
+    const L = g.dayNight?.lightDir; // 日夜交替：太陽（夜晚是月亮）的方向
+    if (L) sun.position.set(p.pos.x + L.x * 36, p.pos.y + L.y * 36, p.pos.z + L.z * 36);
+    else sun.position.set(p.pos.x + 18, p.pos.y + 30, p.pos.z + 12);
+    sun.target.position.set(p.pos.x, p.pos.y, p.pos.z);
   }
 
   updateFirst(realDt) {
@@ -152,7 +154,8 @@ export class CameraController {
     this.thirdDist += (want - this.thirdDist) * (want < this.thirdDist ? 1 : 1 - Math.exp(-4 * realDt));
     const d = this.thirdDist;
     cam.position.set(this.target.x + dx * d, this.target.y + dy * d, this.target.z + dz * d);
-    if (cam.position.y < 0.4) cam.position.y = 0.4;
+    const gy = heightAt(cam.position.x, cam.position.z) + 0.4; // 不要鑽到山坡裡
+    if (cam.position.y < gy) cam.position.y = gy;
     if (this.shakeAmount > 0) {
       const s = this.shakeAmount * this.shakeAmount * 0.5;
       cam.position.x += (Math.random() - 0.5) * s;

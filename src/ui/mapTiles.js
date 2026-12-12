@@ -22,6 +22,11 @@ const STYLE = {
   fountain: ['#5aa6dc', '#cfc6b2', 1.2],
   pillar: ['#d6ccb6', '#2a2620', 0.4],
   throne: ['#d9a83a', '#4a3a1a', 0.5],
+  palace: ['#3a3a46', '#121218', 0.9],
+  altar: ['#d8d0bc', '#5a5247', 0.6],
+  stele: ['#9a96a8', '#2a2836', 0.5],
+  garden: ['#6fa04a', '#4a3424', 0.4],
+  bench: ['#8a5f38', '#33231a', 0.3],
 };
 
 export class MapTiles {
@@ -159,7 +164,7 @@ export class MapTiles {
         const grow = pass ? 0 : extra;
         if (s.seg) {
           const [ax, az, bx, bz] = s.seg;
-          ctx.lineCap = s.kind === 'house' || s.kind === 'church' || s.kind === 'cabin' || s.kind === 'stall' ? 'square' : 'round';
+          ctx.lineCap = ['house', 'church', 'cabin', 'stall', 'garden', 'bench'].includes(s.kind) ? 'square' : 'round';
           ctx.lineWidth = s.r * 2 + grow;
           ctx.beginPath();
           ctx.moveTo(ax, az);
@@ -184,17 +189,6 @@ export class MapTiles {
       ctx.lineTo(bx, bz);
       ctx.stroke();
     }
-    // 迷宮廢墟矮牆（外面的環形迷宮）
-    ctx.strokeStyle = '#3e3a33';
-    ctx.lineWidth = 2.2;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    for (const [ax, az, bx, bz] of st.maze) {
-      if (Math.max(ax, bx) < x0 - 2 || Math.min(ax, bx) > x0 + TILE + 2 || Math.max(az, bz) < z0 - 2 || Math.min(az, bz) > z0 + TILE + 2) continue;
-      ctx.moveTo(ax, az);
-      ctx.lineTo(bx, bz);
-    }
-    ctx.stroke();
     return cv;
   }
 
@@ -215,4 +209,11 @@ export class MapTiles {
     }
     ctx.restore();
   }
+}
+
+let shared = null;
+/** 小地圖與大地圖（放大時）共用同一份圖磚快取 */
+export function sharedTiles(st) {
+  if (!shared || shared.st !== st) shared = new MapTiles(st);
+  return shared;
 }

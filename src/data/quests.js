@@ -53,7 +53,7 @@ export const QUESTS = {
     type: 'side',
     name: '藥草的用途',
     giver: 'alchemist',
-    desc: '營地附近的草叢長了不少藥草。採 4 株給我，我就教你怎麼用後面的調藥桌。對了，鐵匠留下的鍛造台和營火鍋也都可以自由使用喔。',
+    desc: '營地附近的草叢長了不少藥草。採 4 株給我，我就教你怎麼用店裡的調藥桌。對了，隔壁鐵匠鋪的鍛造台和餐廳的烹飪爐也都能借用喔。',
     objective: { kind: 'collect', target: 'herb', count: 4, label: '藥草' },
     consume: true,
     reward: { exp: 40, col: 40, consumables: { hi_potion: 2 } },
@@ -65,7 +65,7 @@ export const NPCS = [
   {
     id: 'guide',
     name: '嚮導 艾琳',
-    pos: town(6, 20),
+    pos: town(9, 8), // 中央廣場，祭壇旁
     look: { style: 'guide', coat: '#a8413a', coatDark: '#7d2f2a', pants: '#5a3a30', hair: '#3a2a20', eyes: '#3d5fa0' },
     greeting: '冒險者，歡迎來到起始之鎮。出了北門或東門往東北走，就能看到山腳下的苔岩廣場；山的另一頭，就是那座高塔。',
     quests: ['main1', 'main2', 'side2'],
@@ -73,7 +73,7 @@ export const NPCS = [
   {
     id: 'alchemist',
     name: '藥師 托瑪',
-    pos: town(30, 38),
+    pos: town(-120.9, 7.6), // 西街藥水鋪的騎樓
     look: { style: 'alchemist', coat: '#5b7f3a', coatDark: '#41602a', pants: '#41602a', hair: '#e8e0d0', eyes: '#3a6a5a' },
     greeting: '受傷了嗎？在我這裡休息一下吧，我也能幫你把藥水補滿。',
     quests: ['side3', 'side1'],
@@ -82,10 +82,28 @@ export const NPCS = [
   {
     id: 'merchant',
     name: '情報商 薇拉',
-    pos: town(-6, 20),
+    pos: town(95, -26), // 東北的死巷底（world/startStreets.js › TOWN.merchant）
+    hidden: true, // 第一次走到面前才會出現在地圖上（TownSystem）
     look: { style: 'guide', coat: '#3a5a8a', coatDark: '#2a4266', pants: '#3a3040', hair: '#d8a040', eyes: '#5a3a2a' },
     greeting: '收購材料、裝備，也賣各地的地圖情報。沒去過的地方，先看看地圖總不會吃虧吧？',
     quests: [],
     service: 'shop',
+  },
+  {
+    id: 'innkeeper',
+    name: '旅館老闆 博恩',
+    pos: town(-64, -8.8), // 西街旅館的櫃台前
+    look: { style: 'smith', coat: '#7a4a2a', coatDark: '#5a3420', pants: '#4a3a2a', hair: '#8a6a4a', eyes: '#4a3a2a' },
+    greeting: '歡迎光臨！床鋪都整理好了。要休息一晚的話跟我說一聲，順便幫你把冒險紀錄記下來。',
+    quests: [],
+    service: 'inn',
+  },
+  {
+    id: 'guild',
+    name: '公會接待 菈妮雅',
+    pos: town(-99.6, -8.8), // 西街公會的櫃台前
+    look: { style: 'guide', coat: '#2e3a5a', coatDark: '#1e2840', pants: '#2a2a3a', hair: '#c8b8e8', eyes: '#5a4a8a' },
+    greeting: '這裡是冒險者公會。委託板還在整理中，之後會有各式各樣的委託，請再過來看看喔。',
+    quests: [],
   },
 ];

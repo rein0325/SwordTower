@@ -1,11 +1,18 @@
 import * as THREE from 'three';
 import { toon, seeded } from './materials.js';
 import { Kit } from './kit.js';
-import { towerLayout } from './towerLayout.js';
+import { towerLayout, towerCapDist } from './towerLayout.js';
+import { TOWER_INSIDE as TI } from '../../data/worldMap.js';
+
+const segD = (x, z, c) => {
+  const ex = c.bx - c.ax;
+  const ez = c.bz - c.az;
+  const t = Math.max(0, Math.min(1, ((x - c.ax) * ex + (z - c.az) * ez) / (ex * ex + ez * ez || 1)));
+  return Math.hypot(x - c.ax - ex * t, z - c.az - ez * t);
+};
 
 /**
- * 高塔內部：三層石造迷宮＋塔頂王座之間（版面在 towerLayout.js）。
- * 內牆做得比較矮（第三人稱鏡頭看得到牆後），外牆高；樓梯在每層東北角，傳送點由 TowerSystem 放。
+ * 高塔內部：三層圓形的岩洞迷宮＋塔頂王座之間（版面在 towerLayout.js）。傳送點由 TowerSystem 放。
  */
 const M = {
   floor: toon('#8f8778'),
@@ -20,8 +27,6 @@ const M = {
   flame: new THREE.MeshBasicMaterial({ color: '#ffb347' }),
 };
 
-const INNER_H = 3.4;
-const OUTER_H = 9;
 
 function wallBox(kit, mat, ax, az, bx, bz, h, t) {
   const dx = bx - ax;
@@ -32,46 +37,81 @@ function wallBox(kit, mat, ax, az, bx, bz, h, t) {
   return F;
 }
 
-export function buildTowerInterior(scene, obstacles) {
+/**
+ * 每層：圓形石地板、彎曲的岩洞通道（像礦坑：沿通道兩側排一塊塊岩壁，落在別條通道裡的自動不放）、
+ * 岩頂、通道裡的火把、往上／往下的石階。碰撞用 constraints：在這層的圓裡只能走在通道內。
+ */
+export function buildTowerInterior(scene, obstacles, constraints = []) {
   const L = towerLayout();
   const rand = seeded(91);
-  const kit = new Kit();
+  const kit = new Kit({ outline: 0.05 });
+  const H = TI.wallH;
+  const rockA = toon('#8a8170', { flatShading: true });
+  const rockB = toon('#a09682', { flatShading: true });
+  const ceil = toon('#4a453e');
 
   for (const f of L.floors) {
-    const s = f.half * 2;
     const F = kit.frame(f.x, f.z);
-    kit.box(M.floor, s + 4, 0.3, s + 4, F, 0, -0.3, 0, 0, 0, 0, false);
-    // 地板石磚紋：隔行的淺色方塊
-    for (let k = 0; k < 40; k++) {
-      kit.box(M.tile, 1.6, 0.02, 1.6, F, (rand() - 0.5) * s, 0, (rand() - 0.5) * s, 0, rand() * 0.3, 0, false);
+    kit.cyl(M.floor, f.R + 4, 0.3, F, 0, -0.3, 0, 64, false);
+    kit.cyl(ceil, f.R + 4, 1, F, 0, H, 0, 64, false);
+    // 外牆（圓）
+    const seg = 96;
+    for (let k = 0; k < seg; k++) {
+      const a0 = (k / seg) * Math.PI * 2;
+      const a1 = ((k + 1) / seg) * Math.PI * 2;
+      wallBox(kit, M.wallDark, f.x + Math.sin(a0) * f.R, f.z + Math.cos(a0) * f.R, f.x + Math.sin(a1) * f.R, f.z + Math.cos(a1) * f.R, H, 2);
     }
-    for (const [ax, az, bx, bz] of f.walls) {
-      const outer = (ax === bx && Math.abs(ax - f.x) > f.half - 0.1) || (az === bz && Math.abs(az - f.z) > f.half - 0.1);
-      const h = outer ? OUTER_H : INNER_H;
-      wallBox(kit, outer ? M.wallDark : M.wall, ax, az, bx, bz, h, outer ? 1.6 : 1.1);
-      if (!outer) wallBox(kit, M.trim, ax, az, bx, bz, 0.25, 1.3);
-      if (!outer) {
-        // 牆頂收邊
-        const dx = bx - ax;
-        const dz = bz - az;
-        const Ft = kit.frame((ax + bx) / 2, (az + bz) / 2, Math.atan2(-dz, dx), INNER_H);
-        kit.box(M.trim, Math.hypot(dx, dz) + 1.3, 0.22, 1.3, Ft, 0, 0, 0);
+    const inside = (x, z, m) => f.caps.some((c) => segD(x, z, c) < c.hw + m);
+    const rockAt = (x, z, ang) => {
+      if (Math.hypot(x - f.x, z - f.z) > f.R - 1 || inside(x, z, 0.4)) return;
+      const RF = kit.frame(x, z, ang);
+      kit.box(rand() < 0.5 ? rockA : rockB, 2.2 + rand() * 0.8, H + 0.2, 2.8, RF, (rand() - 0.5) * 0.3, 0, 0, rand() * 0.12, 0, 0, false);
+    };
+    for (const c of f.caps) {
+      const len = Math.hypot(c.bx - c.ax, c.bz - c.az);
+      const ang = Math.atan2(c.bx - c.ax, c.bz - c.az);
+      const nx = Math.cos(ang);
+      const nz = -Math.sin(ang);
+      for (let t = 0; t <= len; t += 2.2) {
+        const x = c.ax + ((c.bx - c.ax) * t) / len;
+        const z = c.az + ((c.bz - c.az) * t) / len;
+        for (const sd of [-1, 1]) rockAt(x + nx * sd * (c.hw + 1), z + nz * sd * (c.hw + 1), ang);
       }
-      obstacles.push({ ax, az, bx, bz, r: outer ? 0.8 : 0.55, h, map: 'twall' });
+      for (const [x, z] of [[c.ax, c.az], [c.bx, c.bz]]) {
+        for (let a = 0; a < Math.PI * 2; a += 0.45) rockAt(x + Math.sin(a) * (c.hw + 1), z + Math.cos(a) * (c.hw + 1), a + Math.PI / 2);
+      }
     }
-    // 外牆上的火把（只是發光方塊，不打光）
-    for (let k = 0; k < 16; k++) {
-      const side = k % 4;
-      const t = ((Math.floor(k / 4) + 0.5) / 4) * s - f.half;
-      const w = f.half - 0.9;
-      const [x, z] = side === 0 ? [t, -w] : side === 1 ? [t, w] : side === 2 ? [-w, t] : [w, t];
-      const T = kit.frame(f.x + x, f.z + z);
+    // 通道裡的火把（只是發光方塊，不打光）
+    f.caps.forEach((c, i) => {
+      if (i % 3) return;
+      const len = Math.hypot(c.bx - c.ax, c.bz - c.az) || 1;
+      const nx = (c.bz - c.az) / len;
+      const nz = -(c.bx - c.ax) / len;
+      const T = kit.frame((c.ax + c.bx) / 2 + nx * (c.hw - 0.3), (c.az + c.bz) / 2 + nz * (c.hw - 0.3));
       kit.box(M.iron, 0.18, 0.6, 0.18, T, 0, 2.6, 0, 0, 0, 0, false);
       kit.box(M.flame, 0.26, 0.34, 0.26, T, 0, 3.2, 0, 0, 0, 0, false);
-    }
-    // 往上的樓梯（東北角）與往下的樓梯（西南角）
+    });
+    // 往上的樓梯（最深處）與往下的樓梯（入口）
     stairs(kit, f.exit[0], f.exit[1], 1);
     stairs(kit, f.entry[0], f.entry[1], -1);
+
+    // 碰撞：在這層的圓裡只能走通道
+    constraints.push((b) => {
+      if (Math.abs(b.pos.x - f.x) > f.R + 10 || Math.abs(b.pos.z - f.z) > f.R + 10) return;
+      const { d, cap } = towerCapDist(f, b.pos.x, b.pos.z);
+      if (d + b.radius <= 0 || !cap) return;
+      const ex = cap.bx - cap.ax;
+      const ez = cap.bz - cap.az;
+      const t = Math.max(0, Math.min(1, ((b.pos.x - cap.ax) * ex + (b.pos.z - cap.az) * ez) / (ex * ex + ez * ez || 1)));
+      const px = cap.ax + ex * t;
+      const pz = cap.az + ez * t;
+      const dx = b.pos.x - px;
+      const dz = b.pos.z - pz;
+      const dd = Math.hypot(dx, dz) || 1;
+      const k = (cap.hw - b.radius) / dd;
+      b.pos.x = px + dx * k;
+      b.pos.z = pz + dz * k;
+    });
   }
 
   // ---------- 塔頂王座之間 ----------

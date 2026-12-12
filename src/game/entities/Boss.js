@@ -117,7 +117,7 @@ export class Boss {
 
     // 脫離追擊判定（攻擊中會先把招式做完）
     if (this.engaged && (this.state === 'idle' || this.state === 'approach')) {
-      const leashed = this.pos.distanceTo(this.spawn) > WORLD.bossLeash;
+      const leashed = Math.hypot(this.pos.x - this.spawn.x, this.pos.z - this.spawn.z) > WORLD.bossLeash;
       if (p.dead || game.safeZone.isSafe(p.pos) || leashed) this.setState('return');
     }
 

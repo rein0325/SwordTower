@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PROJECT: TOWER — 除錯版</title>
+    <script>
+      // 除錯版：和正式版同一份程式，只是打開除錯模式（src/game/debug/DebugMode.js），存檔分開。
+      // 最早期的錯誤先記下來，等除錯面板建好再顯示。
+      window.__TOWER_DEBUG = true;
+      window.__debugEarly = [];
+      window.addEventListener('error', (e) => window.__debugEarly.push(String(e.message)));
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

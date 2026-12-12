@@ -11,7 +11,7 @@ export const PROFICIENCY = {
   whirlwind: { name: '旋風斬', group: 'combat', how: '旋風斬命中敵人', perLevel: '傷害 +5%、冷卻 -0.3 秒；Lv 5 起多斬一刀' },
   gathering: { name: '採集', group: 'gather', how: '在藥草叢採集', perLevel: '採集速度 +6%、額外收穫機率 +6%' },
   mining: { name: '挖礦', group: 'gather', how: '在礦脈挖礦', perLevel: '挖礦速度 +6%、額外收穫機率 +6%' },
-  fishing: { name: '釣魚', group: 'gather', how: '在池塘釣魚', perLevel: '上鉤更快、收竿時間 +0.06 秒' },
+  fishing: { name: '釣魚', group: 'gather', how: '在池塘或護城河的棧橋釣魚', perLevel: '上鉤更快、收竿時間 +0.06 秒' },
   forging: { name: '鍛造', group: 'craft', how: '在鍛造台製作裝備', perLevel: '解鎖配方、成品稀有度與數值提高' },
   cooking: { name: '烹飪', group: 'craft', how: '在營火鍋烹飪料理', perLevel: '解鎖配方、料理效果時間 +6%' },
   alchemy: { name: '製藥', group: 'craft', how: '在調藥桌調製藥劑', perLevel: '解鎖配方、多做一份的機率 +6%' },
@@ -71,6 +71,21 @@ export const GATHER_TYPES = {
     respawn: 0, // 不會釣完
     radius: 3.4,
     interactRadius: 3.9,
+    wait: [2, 5], // 等待上鉤的秒數
+    window: 0.9, // 上鉤後多久內要按 E
+    yields: [
+      { id: 'silverfish', n: [1, 1], chance: 0.3, minLevel: 3 },
+      { id: 'fish', n: [1, 1] },
+    ],
+  },  // 護城河的釣魚棧橋：和池塘一樣，只是沒有水池模型（站在棧橋邊釣）
+  moat: {
+    name: '護城河',
+    skill: 'fishing',
+    verb: '釣魚',
+    xp: 15,
+    respawn: 0, // 不會釣完
+    radius: 0,
+    interactRadius: 3.2,
     wait: [2, 5], // 等待上鉤的秒數
     window: 0.9, // 上鉤後多久內要按 E
     yields: [

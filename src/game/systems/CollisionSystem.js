@@ -1,6 +1,8 @@
-import { MAP_RADIUS } from '../../data/worldMap.js';
+import { MAP_RADIUS, TOWER_INSIDE } from '../../data/worldMap.js';
+import { heightAt } from '../world/height.js';
+import { towerLayout, towerCapDist } from '../world/towerLayout.js';
 
-const CELL = 16; // 空間格子大小（公尺）
+const CELL = 16;
 
 /** 鏡頭用：沒有填 h 的障礙物，依種類估計的高度（公尺） */
 const VIEW_H = {
@@ -8,13 +10,14 @@ const VIEW_H = {
   church: 30,
   cabin: 6,
   stall: 2.8,
-  wall: 12,
+  wall: 20,
   palisade: 3.2,
   ruin: 4,
-  tower: 16,
-  bigtower: 420,
+  tower: 30,
+  bigtower: 700,
   pillar: 10,
   twall: 12,
+  palace: 34,
 };
 
 /**
@@ -71,6 +74,13 @@ export class CollisionSystem {
    * 沒有種類也沒有高度的（山腳的柵欄柱等）不擋。
    */
   blocksView(x, y, z) {
+    // 塔內：通道外面都是岩壁（碰撞用 constraints，不在障礙物格子裡）
+    if (z > 4000) {
+      for (const f of towerLayout().floors) {
+        if (Math.hypot(x - f.x, z - f.z) > f.R + 6) continue;
+        if (y < TOWER_INSIDE.wallH && towerCapDist(f, x, z).d > -0.3) return true;
+      }
+    }
     for (const o of this.near(x, z)) {
       if (o.off) continue;
       const top = o.h || VIEW_H[o.map];
@@ -115,14 +125,15 @@ export class CollisionSystem {
   }
 
   /**
-   * 地面高度：平地是 0；有高度 h 的障礙物（矮石頭、台階）站得上去。
+   * 地面高度：地形起伏（world/height.js）；有高度 h（絕對高度）的障礙物（矮石頭、台階）站得上去。
    * y 是目前腳底高度，只有從上方落下（或已經站在上面）才算數。
+   * 台階（step: true）整個半徑都踩得到，其他的只算 r × 0.8（站在石頭邊緣會滑下來）。
    */
   groundAt(x, z, y = 0) {
-    let g = 0;
+    let g = heightAt(x, z);
     for (const o of this.near(x, z)) {
       if (!o.h || o.off || o.h > y + 0.35 || o.ax !== undefined) continue;
-      if (Math.hypot(x - o.x, z - o.z) < o.r * 0.8) g = Math.max(g, o.h);
+      if (Math.hypot(x - o.x, z - o.z) < (o.step ? o.r + 0.3 : o.r * 0.8)) g = Math.max(g, o.h);
     }
     return g;
   }
@@ -169,7 +180,7 @@ export class CollisionSystem {
   update() {
     const g = this.game;
     const bodies = [g.player, ...g.enemies.filter((e) => e.alive && e.active !== false)];
-    for (const b of bodies) this.resolve(b);
+    for (const b of bodies) if (b.state !== 'sit') this.resolve(b); // 坐在長椅上不要被長椅推開
 
     // 角色互推（BOSS 不會被推動）；只算彼此靠近的
     for (let i = 0; i < bodies.length; i++) {

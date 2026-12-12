@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { heightAt } from '../world/height.js';
 import { STATIONS } from '../../data/recipes.js';
 import { buildStationModel } from './stationModels.js';
 
@@ -9,6 +10,7 @@ export class CraftStation {
     this.cfg = STATIONS[typeId];
     this.name = this.cfg.name;
     this.pos = new THREE.Vector3(...pos);
+    this.pos.y += heightAt(this.pos.x, this.pos.z);
     this.model = buildStationModel(typeId);
     this.model.root.position.copy(this.pos);
     // 面向營地中央

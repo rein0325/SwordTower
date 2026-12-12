@@ -1,4 +1,5 @@
-import { ROADS, START_TOWN, MINE_TOWN, TOWER_TOWN, MAZE, BOSS_PLAZA, MOUNTAIN, PONDS, TUNNEL, toAxis, toWorld } from '../../data/worldMap.js';
+import { ROADS, START_TOWN, MINE_TOWN, TOWER, TOWER_TOWN, BOSS_PLAZA, MOUNTAIN, PONDS, toAxis } from '../../data/worldMap.js';
+import { tunnelLayout } from './tunnelLayout.js';
 
 /**
  * 地圖版面的 JS 判斷（擺放樹木、花、怪物、採集點用），和 terrain.js 的 GLSL 對應。
@@ -30,12 +31,8 @@ export function roadDist(x, z) {
 
 const dist = (x, z, o) => Math.hypot(x - o.x, z - o.z);
 
-/** 隧道膠囊（世界座標） */
-export const TUNNEL_CAPS = TUNNEL.caps.map(([u1, v1, u2, v2, hw]) => {
-  const [ax, az] = toWorld(u1, v1);
-  const [bx, bz] = toWorld(u2, v2);
-  return { ax, az, bx, bz, hw };
-});
+/** 隧道膠囊（世界座標，迷宮版面在 tunnelLayout.js） */
+export const TUNNEL_CAPS = tunnelLayout().caps;
 
 /** 是否在隧道裡（含半寬） */
 export function inTunnel(x, z, margin = 0) {
@@ -51,7 +48,8 @@ export function inMountain(x, z) {
 export function isBuiltUp(x, z, margin = 0) {
   if (dist(x, z, START_TOWN) < START_TOWN.moat[1] + 12 + margin) return true;
   if (dist(x, z, MINE_TOWN) < MINE_TOWN.radius + 8 + margin) return true;
-  if (dist(x, z, TOWER_TOWN) < MAZE.outer + 6 + margin) return true;
+  if (dist(x, z, TOWER_TOWN) < TOWER_TOWN.radius + 10 + margin) return true;
+  if (dist(x, z, TOWER) < TOWER.radius + 8 + margin) return true;
   if (dist(x, z, BOSS_PLAZA) < BOSS_PLAZA.radius + 10 + margin) return true;
   const [u] = toAxis(x, z);
   if (u > MOUNTAIN.u0 - 14 - margin && u < MOUNTAIN.u1 + 14 + margin) return true;

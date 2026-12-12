@@ -56,7 +56,7 @@ export function buildHudSnapshot(g) {
       waypoints: g.waypoints.stones.map((w) => [w.pos.x, w.pos.z, g.waypoints.isOpen(w.id), w.name]),
       enemies: g.fieldEnemies.filter((e) => e.alive).map((e) => [e.pos.x, e.pos.z]),
       boss: g.bosses.filter((x) => x.alive).map((x) => [x.pos.x, x.pos.z]),
-      npcs: g.npcs.map((n) => [n.pos.x, n.pos.z, g.questSystem.npcMark(n)]),
+      npcs: g.npcs.filter((n) => g.town.npcVisible(n)).map((n) => [n.pos.x, n.pos.z, g.questSystem.npcMark(n)]), // 隱藏 NPC 找到前不畫
     },
     // 任務與互動
     tracked: g.questSystem.tracked(),
@@ -87,5 +87,6 @@ export function buildHudSnapshot(g) {
   if (g.state === 'dialog') snap.dialog = g.dialogs.current;
   if (g.state === 'craft') snap.craft = g.crafting.snapshot();
   if (g.state === 'shop') snap.shop = g.shop.snapshot();
+  if (g.state === 'stele') snap.stele = g.town.snapshot();
   return snap;
 }

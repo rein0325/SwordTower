@@ -2,7 +2,7 @@ import { MAP_RADIUS, START_TOWN, MINE_TOWN, TOWER_TOWN, TOWER, BOSS_PLAZA, MOUNT
 import { ROAD_SEGS, TUNNEL_CAPS, inTunnel, inMountain, vnoise } from './layout.js';
 import { placements } from './placements.js';
 import { streetDist } from './startStreets.js';
-import { towerLayout } from './towerLayout.js';
+import { towerLayout, towerCapDist } from './towerLayout.js';
 import { SAFE_ZONES } from '../../data/worldMap.js';
 
 // 小地圖底色（RGB 0–255）
@@ -32,6 +32,7 @@ function treeAt(x, z) {
   if (zone === 'forest') return nz < 0.32 ? null : '#2b4c26';
   if (zone === 'plains') return nz < 0.62 ? null : '#3f6b35';
   if (zone === 'highland') return nz < 0.55 ? null : '#3d5a34';
+  if (zone === 'maze' && Math.hypot(x - TOWER.x, z - TOWER.z) > TOWER.radius + 10 && Math.hypot(x - TOWER_TOWN.x, z - TOWER_TOWN.z) > TOWER_TOWN.radius + 12) return nz < 0.42 ? null : '#35552f';
   return null;
 }
 
@@ -42,7 +43,10 @@ function treeAt(x, z) {
 function groundColor(x, z) {
   const L = towerLayout();
   if (x * x + z * z > (MAP_RADIUS + 40) ** 2) {
-    for (const f of L.floors) if (Math.abs(x - f.x) < f.half + 0.8 && Math.abs(z - f.z) < f.half + 0.8) return C.floor;
+    for (const f of L.floors) {
+      if (Math.hypot(x - f.x, z - f.z) > f.R + 1) continue;
+      return towerCapDist(f, x, z).d < 0 ? C.floor : C.tunnel; // 岩洞通道是地板，其他是岩壁
+    }
     if (Math.hypot(x - L.throne.x, z - L.throne.z) < L.throne.r) return C.floor;
     return C.void;
   }
@@ -97,7 +101,6 @@ export function buildMapData(obstacles = []) {
     zones,
     roads: ROAD_SEGS.map((s) => [s.ax, s.az, s.bx, s.bz, s.w]),
     tunnel: TUNNEL_CAPS.map((c) => [c.ax, c.az, c.bx, c.bz, c.hw]),
-    maze: P.maze.walls.map((w) => [w.ax, w.az, w.bx, w.bz]),
     mountain: [band(MOUNTAIN.u0), band(MOUNTAIN.u1)],
     ponds: PONDS.map((p) => [p.x, p.z, p.r]),
     towns: [
@@ -115,7 +118,7 @@ export function buildMapData(obstacles = []) {
     // 城鎮、高塔各層：在裡面時小地圖只畫這一區（北方朝上）
     areas: [
       ...SAFE_ZONES.map((z) => ({ id: z.id, name: z.name, x: z.x, z: z.z, r: z.radius + 8, mask: z.radius })),
-      ...T.floors.map((f) => ({ id: f.id, x: f.x, z: f.z, r: f.half * 1.12, square: f.half })),
+      ...T.floors.map((f) => ({ id: f.id, x: f.x, z: f.z, r: f.R * 1.06, mask: f.R + 1 })),
       { id: T.throne.id, x: T.throne.x, z: T.throne.z, r: T.throne.r * 1.12, mask: T.throne.r + 1 },
     ],
     labels: Object.entries(ZONES).map(([id, z]) => ({ id, name: z.name })),

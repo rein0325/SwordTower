@@ -36,7 +36,9 @@ export class WaypointSystem {
   respawnPoint() {
     const id = this.flags.lastTown && this.isOpen(this.flags.lastTown) ? this.flags.lastTown : 'start';
     const s = this.stones.find((w) => w.id === id) || this.stones[0];
-    return [s.pos.x, 0, s.pos.z + 3];
+    const x = s.pos.x;
+    const z = s.pos.z + 3;
+    return [x, this.game.collision.groundAt(x, z, 50), z]; // 站在台子上（起始之鎮的祭壇）
   }
 
   update(dt) {

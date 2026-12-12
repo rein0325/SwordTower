@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { heightAt } from '../world/height.js';
 import { GATHER_TYPES } from '../../data/lifeskills.js';
 import { buildGatherModel } from './gatherModels.js';
 
@@ -13,6 +14,7 @@ export class GatherNode {
     this.cfg = GATHER_TYPES[typeId];
     this.name = this.cfg.name;
     this.pos = new THREE.Vector3(...pos);
+    this.pos.y += heightAt(this.pos.x, this.pos.z);
     this.model = buildGatherModel(typeId);
     this.model.root.position.copy(this.pos);
     this.model.root.rotation.y = (pos[0] * 7 + pos[2] * 3) % Math.PI;

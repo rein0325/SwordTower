@@ -56,7 +56,6 @@ export function drawFeatures(ctx, st, to, k, { detail = true } = {}) {
   }
   line(st.tunnel, '#2a2520', Math.max(2, 9 * k));
   line(st.roads.map((r) => r.slice(0, 4)), '#b08a58', Math.max(1.5, 8 * k));
-  if (detail) line(st.maze, '#3e3a33', Math.max(1, 1.6 * k));
   ctx.fillStyle = '#4f8fc0';
   for (const [x, z, r] of st.ponds) {
     const [sx, sy] = to(x, z);

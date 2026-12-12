@@ -1,5 +1,7 @@
+import { GrassMask } from './grassMask.js';
 import * as THREE from 'three';
-import { START_TOWN, MINE_TOWN, TOWER_TOWN, MAZE, BOSS_PLAZA, MOUNTAIN, PONDS } from '../../data/worldMap.js';
+import { heightTexture, HEIGHT_GLSL } from './height.js';
+import { START_TOWN, MINE_TOWN, TOWER_TOWN, BOSS_PLAZA, MOUNTAIN, PONDS } from '../../data/worldMap.js';
 import { ROAD_SEGS } from './layout.js';
 import { streetsGLSL } from './startStreets.js';
 
@@ -73,15 +75,30 @@ vec3 brickCol(vec2 w){
   s = mix(s, vec3(0.48, 0.38, 0.25), smoothstep(0.58, 0.82, fbm(w*0.12 + 4.0))*0.4);
   return mix(s, vec3(0.36, 0.28, 0.18), seam*0.85);
 }
-float startIn(vec2 w){ return 1.0 - smoothstep(248.0, 251.0, length(w - ST)); }
-float mineMask(vec2 w){ return 1.0 - smoothstep(${f(MINE_TOWN.radius - 3)}, ${f(MINE_TOWN.radius + 2)} + (vn(w*0.8) - 0.5)*3.0, length(w - MT)); }
-float towerTownMask(vec2 w){ return 1.0 - smoothstep(${f(TOWER_TOWN.radius)}, ${f(TOWER_TOWN.radius + 1)}, length(w - TT)); }
-// 迷宮區：殘破的石板（一塊一塊，夾雜草地）
-float mazePave(vec2 w){
-  float r = length(w - TT);
-  float ring = step(${f(TOWER_TOWN.radius)}, r) * (1.0 - smoothstep(${f(MAZE.outer - 10)}, ${f(MAZE.outer + 4)}, r));
-  return ring * smoothstep(0.42, 0.55, fbm(w*0.09 + 5.0));
+// 圓形廣場：一圈一圈的弧形磚，每隔幾圈一道深色石帶；祭壇周圍是淺色石板
+vec3 ringBrick(vec2 q){
+  float r = length(q), a = atan(q.y, q.x);
+  float rw = 0.5, ring = floor(r / rw);
+  float u = a * max(r, 1.0) / 0.95 + ring * 0.5;
+  vec2 id = vec2(floor(u), ring), fr = vec2(fract(u), fract(r / rw));
+  float m = min(min(fr.x, 1.0 - fr.x) * 0.95, min(fr.y, 1.0 - fr.y) * rw);
+  float seam = 1.0 - smoothstep(0.015, 0.045, m);
+  float h = h21(id);
+  vec3 s = mix(vec3(0.60, 0.41, 0.19), vec3(0.76, 0.56, 0.29), h) * (0.9 + 0.16*vn(q*2.7));
+  float band = step(0.5, fract(ring / 12.0 + 0.04)) * (1.0 - step(1.0/12.0 + 0.5, fract(ring / 12.0 + 0.04)));
+  s = mix(s, vec3(0.42, 0.36, 0.30) * (0.9 + 0.2*h), band); // 深色石帶
+  s = mix(s, vec3(0.70, 0.66, 0.58) * (0.92 + 0.12*h), 1.0 - step(10.5, r)); // 祭壇周圍的石板
+  return mix(s, vec3(0.36, 0.28, 0.18), seam*0.85);
 }
+vec3 townPave(vec2 w){
+  vec2 q = w - ST;
+  return length(q) < PLAZA_R ? ringBrick(q) : brickCol(w);
+}
+float startIn(vec2 w){ return 1.0 - smoothstep(248.0, 251.0, length(w - ST)); }
+float mineR(float a){ return 62.0 * (1.0 + 0.17 * sin(2.0 * a + 0.7) + 0.1 * sin(3.0 * a + 2.1) + 0.05 * sin(5.0 * a + 0.3)); }
+// 礦工小鎮（外形不規則，和 worldMap.js › mineRadius 一樣）：地面是被踩過的草地，路是泥土路（ROADS）
+float mineMask(vec2 w){ vec2 q = w - MT; return 1.0 - smoothstep(-2.0, 2.0, length(q) - mineR(atan(q.x, q.y))); }
+float towerTownMask(vec2 w){ return 1.0 - smoothstep(${f(TOWER_TOWN.radius)}, ${f(TOWER_TOWN.radius + 1)}, length(w - TT)); }
 float arenaMask(vec2 w){ return 1.0 - smoothstep(${f(BOSS_PLAZA.radius - 1)}, ${f(BOSS_PLAZA.radius + 0.6)} + (vn(w*0.9) - 0.5)*1.2, length(w - BP)); }
 float mountMask(vec2 w){ float u = toAxis(w).x; return smoothstep(${f(MOUNTAIN.u0 - 8)}, ${f(MOUNTAIN.u0)}, u) * (1.0 - smoothstep(${f(MOUNTAIN.u1)}, ${f(MOUNTAIN.u1 + 8)}, u)); }
 float pondEdge(vec2 w){
@@ -91,11 +108,11 @@ float pondEdge(vec2 w){
 }
 // 護城河（含兩岸 1.5 公尺）
 float moatMask(vec2 w){ float r = length(w - ST); return 1.0 - smoothstep(${f((START_TOWN.moat[1] - START_TOWN.moat[0]) / 2 + 0.5)}, ${f((START_TOWN.moat[1] - START_TOWN.moat[0]) / 2 + 2)}, abs(r - ${f((START_TOWN.moat[0] + START_TOWN.moat[1]) / 2)})); }
-// 不長草：道路、石板街、小鎮、迷宮石板、廣場、山脈、水池邊、護城河
+// 不長草：道路、石板街、小鎮、廣場、山脈、水池邊、護城河
 float bareMask(vec2 w){
   float m = max(roadMask(w), startStreet(w));
-  m = max(m, max(mineMask(w), towerTownMask(w)));
-  m = max(m, max(mazePave(w), arenaMask(w)));
+  m = max(m, towerTownMask(w));
+  m = max(m, arenaMask(w));
   m = max(m, moatMask(w));
   return max(m, max(mountMask(w), pondEdge(w)));
 }
@@ -123,10 +140,10 @@ vec3 rockCol(vec2 w){
 vec3 groundCol(vec2 w){
   vec3 c = grassCol(w) * 0.85;
   c = mix(c, c*0.8 + pathCol(w)*0.25, startIn(w)*0.6); // 城裡被踩過的草地
-  c = mix(c, pathCol(w), max(roadMask(w), mineMask(w)));
-  c = mix(c, brickCol(w), startStreet(w));
+  c = mix(c, c*0.75 + pathCol(w)*0.3, mineMask(w)*0.55); // 礦工小鎮裡被踩過的草地
+  c = mix(c, pathCol(w), roadMask(w));
+  c = mix(c, townPave(w), startStreet(w));
   c = mix(c, cobbleCol(w, 1.4, vec3(0.45, 0.43, 0.42), vec3(0.62, 0.60, 0.58)), towerTownMask(w));
-  c = mix(c, cobbleCol(w, 2.0, vec3(0.36, 0.35, 0.31), vec3(0.50, 0.48, 0.42)), mazePave(w)*0.9);
   c = mix(c, arenaCol(w), arenaMask(w));
   c = mix(c, rockCol(w), mountMask(w));
   c = mix(c, vec3(0.24, 0.19, 0.12), pondEdge(w));
@@ -182,15 +199,18 @@ export function buildGrass(scene, { count = 90000, radius = 24, seed = 3 } = {})
   geo.setAttribute('aRnd', new THREE.InstancedBufferAttribute(rndA, 4));
   geo.instanceCount = count;
 
-  const uniforms = { uT: { value: 0 }, uCenter: { value: new THREE.Vector2() }, uR: { value: radius } };
+  const mask = new GrassMask();
+  const uniforms = { uT: { value: 0 }, uCenter: { value: new THREE.Vector2() }, uR: { value: radius }, uHeight: { value: heightTexture() }, uMask: { value: mask.texture }, uMaskC: { value: mask.center }, uMaskS: { value: mask.span } };
   const mat = new THREE.MeshLambertMaterial({ color: '#ffffff', side: THREE.DoubleSide });
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
     sh.vertexShader =
       `uniform float uT; uniform vec2 uCenter; uniform float uR;
+       uniform sampler2D uMask; uniform vec2 uMaskC; uniform float uMaskS;
        attribute vec2 aOff; attribute vec4 aRnd;
        varying vec3 vWP; varying float vH;\n` +
       TERRAIN_GLSL +
+      HEIGHT_GLSL +
       sh.vertexShader
         .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0); // 草葉法線朝上，背光面不會變黑')
         .replace(
@@ -198,6 +218,7 @@ export function buildGrass(scene, { count = 90000, radius = 24, seed = 3 } = {})
           `vec2 rel = mod(aOff - uCenter + uR, 2.0 * uR) - uR;
            vec2 wxz = uCenter + rel;
            float fade = (1.0 - smoothstep(uR * 0.72, uR, length(rel))) * (1.0 - smoothstep(0.3, 0.6, bareMask(wxz)));
+           fade *= 1.0 - step(0.5, texture2D(uMask, (wxz - uMaskC) / uMaskS + 0.5).r); // 建築地板、菜園底下（grassMask.js）
            float hh = position.y / ${BLADE_H.toFixed(3)};
            vec3 p = position;
            p.y *= aRnd.z;
@@ -205,7 +226,7 @@ export function buildGrass(scene, { count = 90000, radius = 24, seed = 3 } = {})
            float cs = cos(aRnd.x), sn = sin(aRnd.x);
            p.xz = mat2(cs, -sn, sn, cs) * p.xz;
            p.x += (sin(uT * 1.7 + wxz.x * 0.35 + wxz.y * 0.2 + aRnd.w) * 0.08 + sin(uT * 3.1 + wxz.y * 1.3) * 0.02) * hh * hh * fade;
-           vec3 transformed = vec3(wxz.x, 0.0, wxz.y) + p;
+           vec3 transformed = vec3(wxz.x, terrainH(wxz), wxz.y) + p;
            vWP = transformed;
            vH = hh;`
         );
@@ -236,6 +257,7 @@ export function buildGrass(scene, { count = 90000, radius = 24, seed = 3 } = {})
     update(time, center) {
       uniforms.uT.value = time;
       uniforms.uCenter.value.set(center.x, center.z);
+      mask.update(center.x, center.z);
     },
   };
 }

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BOSS, LORD } from '../data/config.js';
+import { BOSS, LORD, MENU_KEYS } from '../data/config.js';
 import { BOSS_PLAZA } from '../data/worldMap.js';
 import { NPCS } from '../data/quests.js';
 
@@ -37,9 +37,13 @@ import { CraftingSystem } from './systems/CraftingSystem.js';
 import { InteractionSystem } from './systems/InteractionSystem.js';
 import { SaveSystem } from './systems/SaveSystem.js';
 import { ZoneSystem } from './systems/ZoneSystem.js';
+import { DayNightSystem } from './systems/DayNightSystem.js';
+import { TownLifeSystem } from './systems/TownLifeSystem.js';
+import { WORLD_TIME } from './world/materials.js';
 import { SpawnSystem } from './systems/SpawnSystem.js';
 import { WaypointSystem } from './systems/WaypointSystem.js';
 import { TowerSystem } from './systems/TowerSystem.js';
+import { TownSystem } from './systems/TownSystem.js';
 import { ExplorationSystem } from './systems/ExplorationSystem.js';
 import { ShopSystem } from './systems/ShopSystem.js';
 import { SettingsSystem } from './systems/SettingsSystem.js';
@@ -108,10 +112,13 @@ export class Game {
     this.shop = new ShopSystem(this);
     this.settings = new SettingsSystem(this);
     this.saves = new SaveSystem(this);
+    this.dayNight = new DayNightSystem(this);
     this.zones = new ZoneSystem(this);
     this.spawns = new SpawnSystem(this);
     this.waypoints = new WaypointSystem(this);
     this.tower = new TowerSystem(this);
+    this.town = new TownSystem(this); // 黑鐵宮石碑、隱藏 NPC
+    this.townLife = new TownLifeSystem(this); // 長椅（坐下）、城門警衛
 
     // 小 BOSS 首殺：礦坑隧道的柵欄打開
     this.events.on('bossFirstKill', () => {
@@ -126,7 +133,7 @@ export class Game {
 
     // 流程狀態
     this.state = 'title';
-    this.menuTab = 'bag';
+    this.menuTab = null; // 選單目前的分頁；null = 只顯示角色與分頁列表
     this.listeners = new Set();
     this.hudTimer = 0;
     this.progression.applyStats();
@@ -142,7 +149,7 @@ export class Game {
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap; // 新版 three 已移除 PCFSoftShadowMap（會自動改用這個並警告）
     container.appendChild(this.renderer.domElement);
     this.canvas = this.renderer.domElement;
     this.scene = new THREE.Scene();
@@ -202,8 +209,8 @@ export class Game {
     this.enterPlay();
     if (isNew) {
       this.effects.banner('第一層 試煉之地', 'boss', 2);
-      this.effects.toast('先和噴水池旁的嚮導艾琳說話吧（靠近按 E）', '#ffe27a');
-      this.effects.toast('廣場東南的工匠街有鍛造台、烹飪爐和調藥桌；按 M 看地圖', '#ffd27a');
+      this.effects.toast('先和廣場中央祭壇旁的嚮導艾琳說話吧（靠近按 E）', '#ffe27a');
+      this.effects.toast('西街有鐵匠鋪、餐廳和藥水鋪，可以鍛造、烹飪、調藥；按 M 看地圖', '#ffd27a');
     }
   }
 
@@ -230,7 +237,11 @@ export class Game {
     this.effects.toast(`你在${this.safeZone.zoneAt(this.player.pos)?.name || '城鎮'}醒了過來`, '#cfe3ff');
   }
 
-  openMenu(tab = this.menuTab) {
+  /**
+   * 打開 Tab 選單。tab = null：只顯示左邊角色與右邊分頁列表（每次重開都不記上次的分頁）；
+   * 快捷鍵直接打開某一頁：M 地圖、B 背包、V 裝備武器。
+   */
+  openMenu(tab = null) {
     this.menuTab = tab;
     this.openOverlay('menu');
   }
@@ -330,6 +341,7 @@ export class Game {
 
   /** 推進一幀（測試時可直接呼叫 game.frame(1/60)） */
   frame(realDt) {
+    WORLD_TIME.value = performance.now() / 1000;
     if (this.state === 'playing' || this.state === 'ending') this.update(realDt);
     else this.effects.update(0, realDt);
 
@@ -376,8 +388,11 @@ export class Game {
     this.loot.update(dt, realDt, this);
     this.effects.update(dt, realDt);
     this.updateBossRespawn(dt);
+    this.dayNight.update(dt);
     this.zones.update(dt);
     this.waypoints.update(dt);
+    this.town.update();
+    this.townLife.update(dt);
     this.tower.update(dt);
     this.spawns.update(dt);
     this.explore.update(dt);
@@ -390,9 +405,11 @@ export class Game {
         this.openMenu();
         return;
       }
-      if (this.input.consume('KeyM')) {
-        this.openOverlay('map');
-        return;
+      for (const [key, tab] of MENU_KEYS) {
+        if (this.input.consume(key)) {
+          this.openMenu(tab);
+          return;
+        }
       }
       if (this.player.dead) this.beginEnding('dead', 1.8);
     } else if (this.state === 'ending') {

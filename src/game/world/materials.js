@@ -84,6 +84,41 @@ export function farFog(mat, k) {
   return mat;
 }
 
+/** 全世界共用的時間（秒），給流水等動態材質；Game.frame() 每幀更新 */
+export const WORLD_TIME = { value: 0 };
+
+/**
+ * 流動的水：沿著以 center 為圓心的圓周方向流（護城河），表面有拉長的波紋與亮光。
+ * center 為 null 時沿 +x 方向流。
+ */
+export function flowingWater(color = '#4f8fc0', center = null, speed = 1.2) {
+  const mat = new THREE.MeshLambertMaterial({ color });
+  const c = center ? new THREE.Vector2(center[0], center[1]) : null;
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = WORLD_TIME;
+    sh.vertexShader = 'varying vec3 vWPos;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader =
+      `uniform float uTime; varying vec3 vWPos;
+       float wh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+       float wn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+         return mix(mix(wh(i), wh(i + vec2(1, 0)), f.x), mix(wh(i + vec2(0, 1)), wh(i + vec2(1, 1)), f.x), f.y); }\n` +
+      sh.fragmentShader.replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+         vec2 q = vWPos.xz;
+         ${c ? `vec2 d = q - vec2(${c.x.toFixed(2)}, ${c.y.toFixed(2)}); float r = length(d);
+         vec2 uv = vec2(atan(d.x, d.y) * r, r);` : 'vec2 uv = q;'}
+         uv.x -= uTime * ${speed.toFixed(2)};
+         float n = wn(uv * vec2(0.18, 0.9)) * 0.6 + wn(uv * vec2(0.5, 2.2) + 7.0) * 0.4;
+         float streak = smoothstep(0.62, 0.8, n);
+         float sparkle = smoothstep(0.93, 0.99, wn(uv * vec2(1.4, 4.0) - uTime * 0.3));
+         diffuseColor.rgb = mix(diffuseColor.rgb * 0.85, diffuseColor.rgb * 1.25, n) + vec3(0.25, 0.3, 0.32) * streak + vec3(0.5) * sparkle;`
+      );
+  };
+  mat.customProgramCacheKey = () => `flow${center}${speed}`;
+  return mat;
+}
+
 export function mesh(geo, mat, { cast = true, receive = false } = {}) {
   const m = new THREE.Mesh(geo, mat);
   m.castShadow = cast;

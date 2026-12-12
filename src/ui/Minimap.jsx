@@ -1,12 +1,11 @@
 import { useEffect, useRef } from 'react';
 import { drawWaypoints, drawPlayer, drawFog } from './mapDraw.js';
-import { MapTiles } from './mapTiles.js';
+import { sharedTiles } from './mapTiles.js';
 
 const SIZE = 170; // 顯示大小（CSS 像素）
 const VIEW = 75; // 野外：半徑涵蓋的世界距離（公尺）
 const STATION_MARK = { forge: '鍛', kitchen: '廚', alchemy: '藥' };
 
-let tiles = null; // 圖磚快取（整個遊戲共用一份）
 
 /**
  * 右上角圓形小地圖。
@@ -22,7 +21,7 @@ export default function Minimap({ map, compact }) {
     const ctx = cv?.getContext('2d');
     if (!ctx || !map) return;
     const st = map.static;
-    if (!tiles || tiles.st !== st) tiles = new MapTiles(st);
+    const tiles = sharedTiles(st); // 圖磚快取（和大地圖共用）
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const px = Math.round(SIZE * dpr);
     if (cv.width !== px) cv.width = cv.height = px;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { heightAt } from '../world/height.js';
 import { toon, mesh, addOutline } from '../world/materials.js';
 
 /**
@@ -9,7 +10,7 @@ export class Waypoint {
   constructor(scene, def) {
     this.id = def.id;
     this.name = def.name;
-    this.pos = new THREE.Vector3(def.x, 0, def.z);
+    this.pos = new THREE.Vector3(def.x, def.y ?? heightAt(def.x, def.z), def.z); // y：放在台子上時的高度（起始之鎮的祭壇）
     this.radius = 1.3;
     this.root = new THREE.Group();
     const stone = toon('#a9a294');

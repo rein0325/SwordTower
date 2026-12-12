@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { heightAt } from '../world/height.js';
 import { buildPlayerModel, updateBlink } from './playerModel.js';
 import { angleLerp } from '../utils/math.js';
 
@@ -9,6 +10,7 @@ export class Npc {
     this.id = data.id;
     this.name = data.name;
     this.pos = new THREE.Vector3(...data.pos);
+    this.pos.y = heightAt(this.pos.x, this.pos.z);
     this.radius = 0.5;
     this.model = buildPlayerModel({ ...data.look, sword: false });
     this.model.root.position.copy(this.pos);

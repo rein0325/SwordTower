@@ -37,6 +37,7 @@ export class DialogSystem {
     }
     if (npc.data.service === 'shop') options.push({ kind: 'shop', label: '交易（地圖情報、收購）', highlight: true });
     if (npc.data.service === 'heal') options.push({ kind: 'heal', label: '休息（回滿生命、補滿藥水）' });
+    if (npc.data.service === 'inn') options.push({ kind: 'inn', label: '住宿休息（回滿生命、補滿藥水、存檔）', highlight: true });
     options.push({ kind: 'close', label: '離開' });
     return { npcId: npc.id, name: npc.name, text: text || npc.data.greeting, options };
   }
@@ -84,6 +85,15 @@ export class DialogSystem {
         g.player.potions = g.char.potionsMax;
         g.audio.heal();
         this.current = this.build(npc, '好好休息了一下。生命與藥水都補滿了。');
+        break;
+      case 'inn':
+        g.player.hp = g.char.stats.hp;
+        g.player.stamina = g.char.stats.stamina;
+        g.player.potions = g.char.potionsMax;
+        g.audio.heal();
+        g.saves.save();
+        g.effects.toast('已存檔', '#7fd8ff');
+        this.current = this.build(npc, '睡得還好嗎？生命與藥水都補滿了，冒險紀錄也幫你記好了。');
         break;
     }
     g.emitHud();

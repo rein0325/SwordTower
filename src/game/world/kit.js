@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { bareQuad, bareCircle } from './grassMask.js';
+import { heightAt } from './height.js';
 
 /**
  * 建築積木組：把很多方塊、圓柱合併成「每種材質一個網格」，城鎮幾百棟房子也只要幾次繪製。
@@ -46,6 +48,23 @@ function prismGeometry() {
 }
 unit.prism = prismGeometry();
 
+/** 貼地的方塊、圓柱底下不長草（world/grassMask.js） */
+function registerBare(geo, frame, x, y, z, sx, sz, ry) {
+  const isBox = geo === unit.box;
+  const isCyl = geo.parameters?.radialSegments !== undefined && geo.type === 'CylinderGeometry';
+  if (!isBox && !isCyl) return;
+  const base = new THREE.Vector3(x, y, z).applyMatrix4(frame);
+  if (base.y - heightAt(base.x, base.z) > 0.35) return;
+  if (isCyl) return bareCircle(base.x, base.z, Math.max(sx, sz));
+  const c = Math.cos(ry), s = Math.sin(ry);
+  const pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => {
+    const lx = (a * sx) / 2, lz = (b * sz) / 2;
+    const v = new THREE.Vector3(x + lx * c + lz * s, 0, z - lx * s + lz * c).applyMatrix4(frame);
+    return [v.x, v.z];
+  });
+  bareQuad(pts);
+}
+
 const cylCache = {};
 const coneCache = {};
 
@@ -66,6 +85,7 @@ export class Kit {
     _m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz)), _s.set(sx, sy, sz));
     const world = new THREE.Matrix4().multiplyMatrices(frame || new THREE.Matrix4(), _m);
     const g = geo.clone().applyMatrix4(world);
+    if (!rx && !rz && sx * sz >= 0.8) registerBare(geo, world, x, y, z, sx, sz, ry);
     if (!this.parts.has(mat)) this.parts.set(mat, []);
     this.parts.get(mat).push(g);
     if (outline && this.outline) {

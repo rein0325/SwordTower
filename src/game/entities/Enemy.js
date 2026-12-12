@@ -1,9 +1,14 @@
 import * as THREE from 'three';
+import { heightAt } from '../world/height.js';
 import { ENEMY_TYPES, WORLD } from '../../data/config.js';
+import { zoneAt } from '../../data/worldMap.js';
 import { angleLerp } from '../utils/math.js';
 import { buildBoar } from './boarModel.js';
 import { buildWolf } from './wolfModel.js';
 import { buildKobold } from './koboldModel.js';
+
+const RESPAWN_FAR = 70; // 重生點要離玩家這麼遠（大約視野外）
+const RESPAWN_SPREAD = 30; // 出生點太近時，在原出生點附近多遠內另找位置
 
 /** 怪物模型工廠：cfg.model → 建模函式（回傳 root、body、head、legs、eyeMat、glowMat、glows、mats） */
 const MODELS = {
@@ -27,6 +32,7 @@ export class Enemy {
     this.radius = cfg.radius;
     this.hitHeight = 0.6 * cfg.scale;
     this.spawn = new THREE.Vector3(...spawn);
+    this.home = this.spawn.clone(); // 原本的出生點；重生時會在附近另找視野外的位置
     this.pos = this.spawn.clone();
     this.vel = new THREE.Vector3();
     this.lungeDir = new THREE.Vector3();
@@ -110,16 +116,17 @@ export class Enemy {
         const shrink = t < 0.6 ? 1 : Math.max(0.001, 1 - (t - 0.6) * 4);
         this.root.scale.setScalar(this.cfg.scale * shrink);
         if (t > 0.85) this.root.visible = false;
-        if (t >= this.cfg.respawnTime) {
+        if (t >= this.cfg.respawnTime && this.pickRespawn(game)) {
           this.reset();
           game.effects.sparks(new THREE.Vector3(this.pos.x, 0.5, this.pos.z), '#fff2c8', 14, 3);
         }
+        this.pos.y = heightAt(this.pos.x, this.pos.z);
         this.root.position.copy(this.pos);
         return;
       }
       case 'idle':
         if (!p.dead && dist < this.cfg.aggroRange && !game.safeZone.isSafe(p.pos)) this.setState('chase');
-        else if (this.pos.distanceTo(this.spawn) > this.wanderR + 4) this.setState('return');
+        else if (this.homeDist() > this.wanderR + 4) this.setState('return');
         else this.wander(dt, game, pose);
         break;
       case 'return': {
@@ -138,7 +145,7 @@ export class Enemy {
         break;
       }
       case 'chase': {
-        const leashed = this.pos.distanceTo(this.spawn) > WORLD.enemyLeash;
+        const leashed = this.homeDist() > WORLD.enemyLeash;
         if (p.dead || dist > this.cfg.aggroRange * 1.6 || game.safeZone.isSafe(p.pos) || leashed) {
           this.setState('return');
           break;
@@ -223,6 +230,36 @@ export class Enemy {
     this.updateVisual(pose, game.time, dt);
   }
 
+  /** 離出生點的水平距離（不算高度：丘陵上 y 不同） */
+  homeDist() {
+    return Math.hypot(this.pos.x - this.spawn.x, this.pos.z - this.spawn.z);
+  }
+
+  /**
+   * 重生位置：盡量在玩家視野外（RESPAWN_FAR 公尺外）。出生點太近時，在原出生點附近另找一點；
+   * 找不到就再等一下（回傳 false）。
+   */
+  pickRespawn(game) {
+    const p = game.player.pos;
+    const far = (x, z) => Math.hypot(x - p.x, z - p.z) > RESPAWN_FAR;
+    if (far(this.spawn.x, this.spawn.z)) return true;
+    // 礦坑和高塔裡空間窄，不另找位置，等玩家走遠
+    const zone = zoneAt(this.home.x, this.home.z);
+    if (zone === 'tunnel' || this.home.z > 4000) return false;
+    for (let i = 0; i < 12; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 20 + Math.random() * RESPAWN_SPREAD;
+      const x = this.home.x + Math.sin(a) * r;
+      const z = this.home.z + Math.cos(a) * r;
+      const v = new THREE.Vector3(x, 0, z);
+      if (far(x, z) && zoneAt(x, z) === zone && !game.safeZone.isSafe(v) && !game.collision.blocked(x, z)) {
+        this.spawn.copy(v);
+        return true;
+      }
+    }
+    return false;
+  }
+
   /**
    * 遊蕩：在出生點半徑 wanderR 內隨便挑一點慢慢走過去，到了就停下來嗅聞幾秒再換下一點。
    * 被牆卡住走不到（走超過 6 秒）也換下一點。wanderT > 0 是停留倒數，< 0 是已經走了多久。
@@ -300,6 +337,7 @@ export class Enemy {
     // 受擊白閃（不是攻擊預告）
     const flash = this.hitFlash > 0 ? 0.8 : 0;
     for (const mat of m.mats) mat.emissive.setRGB(flash, flash, flash);
+    this.pos.y = heightAt(this.pos.x, this.pos.z); // 跟著地形起伏
     this.root.position.copy(this.pos);
     this.root.rotation.y = this.facing;
   }

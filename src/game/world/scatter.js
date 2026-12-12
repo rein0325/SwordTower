@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { heightAt } from './height.js';
 import { zoneAt, MAP_RADIUS } from '../../data/worldMap.js';
 
 const MAP_R2 = (MAP_RADIUS + 60) ** 2;
@@ -22,6 +23,7 @@ const DENSITY = {
   plains: { trees: 6, pines: 0, rocks: 3, bushes: 5, flowers: 140 },
   plaza: { trees: 2, pines: 0, rocks: 2, bushes: 2, flowers: 30 },
   highland: { trees: 3, pines: 26, rocks: 10, bushes: 4, flowers: 40 },
+  maze: { trees: 22, pines: 16, rocks: 8, bushes: 10, flowers: 50 }, // 高塔周邊：樹林與松樹
 };
 
 const geos = {
@@ -188,7 +190,7 @@ export class Scatter {
         // 森林：雜訊決定林間空地；平原：只在樹叢雜訊高的地方長樹
         const nz = vnoise(x * 0.012, z * 0.012);
         if (kind === 'trees' && zone === 'forest' && nz < 0.32) continue;
-        if (kind === 'trees' && zone !== 'forest' && nz < 0.62) continue;
+        if (kind === 'trees' && zone !== 'forest' && nz < (zone === 'maze' ? 0.42 : 0.62)) continue;
         if (kind === 'pines' && nz < 0.45) continue;
         if (kind === 'flowers' && vnoise(x * 0.05 + 7, z * 0.05) < 0.5) continue;
         const margin = kind === 'flowers' ? 0 : 2;
@@ -211,13 +213,14 @@ export class Scatter {
         const forest = zoneAt(t.x, t.z) === 'forest';
         const sc = (forest ? 1.0 : 0.85) + t.r1 * (forest ? 1.1 : 0.8);
         const rot = t.r2 * Math.PI * 2;
-        trunks.setMatrixAt(k, M.compose(P.set(t.x, 0, t.z), Q.setFromEuler(E.set(0, rot, 0)), S.set(sc, sc * (forest ? 1.35 : 1), sc)));
+        const gy = heightAt(t.x, t.z) - 0.15;
+        trunks.setMatrixAt(k, M.compose(P.set(t.x, gy, t.z), Q.setFromEuler(E.set(0, rot, 0)), S.set(sc, sc * (forest ? 1.35 : 1), sc)));
         const hy = forest ? 1.35 : 1;
         const ox = 0.3 * sc * Math.cos(rot);
         const oz = -0.3 * sc * Math.sin(rot);
         const tint = forest ? new THREE.Color(0.78, 0.92, 0.8) : null;
-        const b1 = { x: t.x, y: 2.9 * sc * hy, z: t.z, r: 1.55 * sc, tint };
-        const b2 = { x: t.x + ox, y: 3.9 * sc * hy, z: t.z + oz, r: 1.1 * sc, tint };
+        const b1 = { x: t.x, y: gy + 2.9 * sc * hy, z: t.z, r: 1.55 * sc, tint };
+        const b2 = { x: t.x + ox, y: gy + 3.9 * sc * hy, z: t.z + oz, r: 1.1 * sc, tint };
         blobs.push(b1, b2);
         [b1, b2].forEach((b, m) => {
           balls.setMatrixAt(k * 2 + m, M.compose(P.set(b.x, b.y, b.z), Q.identity(), S.setScalar(b.r * 0.92)));
@@ -237,7 +240,7 @@ export class Scatter {
       const pines = new THREE.InstancedMesh(geos.pine, this.mats.pine, items.pines.length);
       items.pines.forEach((t, k) => {
         const h = 7 + t.r1 * 7;
-        pines.setMatrixAt(k, M.compose(P.set(t.x, 0, t.z), Q.setFromEuler(E.set(0, t.r2 * 6.28, 0)), S.set(h * 0.55, h, h * 0.55)));
+        pines.setMatrixAt(k, M.compose(P.set(t.x, heightAt(t.x, t.z) - 0.2, t.z), Q.setFromEuler(E.set(0, t.r2 * 6.28, 0)), S.set(h * 0.55, h, h * 0.55)));
         C.setHSL(0.31 + t.r2 * 0.04, 0.45, 0.22 + t.r1 * 0.08);
         pines.setColorAt(k, C);
         addObstacle({ x: t.x, z: t.z, r: 0.5 });
@@ -252,10 +255,11 @@ export class Scatter {
       items.rocks.forEach((t, k) => {
         const high = zoneAt(t.x, t.z) === 'highland';
         const r = 0.4 + t.r1 * (high ? 2.2 : 1.1);
-        rocks.setMatrixAt(k, M.compose(P.set(t.x, r * 0.5, t.z), Q.setFromEuler(E.set(t.r2 * 3, t.r1 * 5, t.r2 * 2)), S.set(r, r * 0.7, r)));
+        const gy = heightAt(t.x, t.z);
+        rocks.setMatrixAt(k, M.compose(P.set(t.x, gy + r * 0.5, t.z), Q.setFromEuler(E.set(t.r2 * 3, t.r1 * 5, t.r2 * 2)), S.set(r, r * 0.7, r)));
         C.setHSL(0.08, 0.05, 0.5 + t.r2 * 0.12);
         rocks.setColorAt(k, C);
-        addObstacle({ x: t.x, z: t.z, r: r * 0.9, h: r * 1.15 });
+        addObstacle({ x: t.x, z: t.z, r: r * 0.9, h: gy + r * 1.15 }); // h 是絕對高度
       });
       rocks.castShadow = rocks.receiveShadow = true;
       rocks.computeBoundingSphere();
@@ -266,7 +270,7 @@ export class Scatter {
       const bushes = new THREE.InstancedMesh(geos.blob, this.mats.bush, items.bushes.length);
       items.bushes.forEach((t, k) => {
         const r = 0.5 + t.r1 * 0.6;
-        bushes.setMatrixAt(k, M.compose(P.set(t.x, r * 0.45, t.z), Q.identity(), S.set(r * 1.3, r * 0.8, r * 1.3)));
+        bushes.setMatrixAt(k, M.compose(P.set(t.x, heightAt(t.x, t.z) + r * 0.45, t.z), Q.identity(), S.set(r * 1.3, r * 0.8, r * 1.3)));
         C.setHSL(0.26 + t.r2 * 0.05, 0.5, 0.25 + t.r1 * 0.08);
         bushes.setColorAt(k, C);
       });
@@ -279,7 +283,7 @@ export class Scatter {
       const flowers = new THREE.InstancedMesh(geos.flower, this.mats.flower, items.flowers.length);
       items.flowers.forEach((t, k) => {
         Q.setFromEuler(E.set((t.r1 - 0.5) * 0.4, t.r2 * 6.28, (t.r2 - 0.5) * 0.4));
-        flowers.setMatrixAt(k, M.compose(P.set(t.x, 0.17 + t.r1 * 0.1, t.z), Q, S.setScalar(0.8 + t.r2 * 0.6)));
+        flowers.setMatrixAt(k, M.compose(P.set(t.x, heightAt(t.x, t.z) + 0.17 + t.r1 * 0.1, t.z), Q, S.setScalar(0.8 + t.r2 * 0.6)));
         flowers.setColorAt(k, FLOWER_COLORS[Math.floor(t.r1 * 4)]);
       });
       flowers.computeBoundingSphere();

@@ -6,10 +6,12 @@ import { toon, mesh } from '../world/materials.js';
  * - herb：藥草叢，採完後花與果實消失、葉子縮小
  * - ore：礦脈，挖完後礦石結晶消失
  * - pond：池塘（水面＋岸邊石頭），不會採完，有漣漪
+ * - moat：護城河釣魚點（沒有模型，棧橋是城牆那邊蓋的）
  */
 export function buildGatherModel(type) {
   if (type === 'herb') return buildHerb();
   if (type === 'ore') return buildOre();
+  if (type === 'moat') return { root: new THREE.Group(), setAvailable() {}, animate() {} }; // 護城河棧橋：模型在 startTown.js
   return buildPond();
 }
 

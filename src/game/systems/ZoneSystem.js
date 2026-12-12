@@ -38,8 +38,9 @@ export class ZoneSystem {
     // 隧道裡變暗（進出時慢慢過渡）
     const want = z === 'tunnel' && inTunnel(p.x, p.z, 2) ? 1 : z.startsWith('tower') && z !== 'tower' ? 0.55 : 0;
     this.dark += (want - this.dark) * Math.min(1, dt * 2.5);
-    g.world.hemi.intensity = this.base.hemi * (1 - 0.72 * this.dark);
-    g.world.sun.intensity = this.base.sun * (1 - 0.85 * this.dark);
+    const base = g.dayNight?.base || this.base; // 日夜交替的亮度（DayNightSystem）
+    g.world.hemi.intensity = base.hemi * (1 - 0.72 * this.dark);
+    g.world.sun.intensity = base.sun * (1 - 0.85 * this.dark);
     this.torch.intensity = 5 * this.dark;
     this.torch.position.set(p.x, p.y + 2.4, p.z);
   }

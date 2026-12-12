@@ -14,11 +14,11 @@ import { START_TOWN } from '../data/worldMap.js';
  *   __dev.step(n)                 手動推進 n 幀（預覽分頁的 rAF 會被節流）
  *   __dev.blocked(list)           檢查點位離最近建築的距離 [[名稱, x, z], ...]，預設檢查 NPC
  */
-const SAVE_KEY = 'project-tower-save-v1';
-const BAK_KEY = 'claude-bak-save';
 
 export function installDevTools(game) {
   const T = START_TOWN;
+  const SAVE_KEY = game.saves.key; // 除錯版用自己的存檔，備份也分開
+  const BAK_KEY = window.__TOWER_DEBUG ? 'claude-bak-save-debug' : 'claude-bak-save';
   let freeCam = null;
   let savedFog = null;
   const origThird = game.camera.updateThird.bind(game.camera);

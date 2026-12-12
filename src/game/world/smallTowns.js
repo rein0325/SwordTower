@@ -43,8 +43,8 @@ function ring(cx, cz, r, step, gates, gateHalf) {
   return out;
 }
 
-/** 小木屋（正面 +z） */
-function cabin(kit, F, w, d) {
+/** 小木屋（正面 +z）；野外的木屋（wildHouses.js）也用這個 */
+export function cabin(kit, F, w, d) {
   kit.box(M.stoneDark, w + 0.3, 0.5, d + 0.3, F);
   for (let y = 0.5; y < 3.2; y += 0.45) kit.box(y % 0.9 < 0.45 ? M.log : M.logDark, w, 0.45, d, F, 0, y, 0, 0, 0, 0, false);
   const pitch = 0.6;

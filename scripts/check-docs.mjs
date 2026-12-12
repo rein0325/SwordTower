@@ -1,10 +1,17 @@
-// 文件檢查：CLAUDE.md、SPEC.md、docs/改法速查.md 裡寫到的檔案路徑和函式名稱，是不是都還存在。
+// 文件檢查：CLAUDE.md 和 docs/ 底下所有 .md 寫到的檔案路徑、函式名稱、文件連結，是不是都還存在。
 // 用法：node scripts/check-docs.mjs（或 npm run check-docs）。有過時的項目會列出來，並以代碼 1 結束。
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
-import { join, basename } from 'node:path';
+import { join, basename, dirname } from 'node:path';
 
 const ROOT = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
-const DOCS = ['CLAUDE.md', 'SPEC.md', 'docs/改法速查.md'];
+const DOCS = ['CLAUDE.md'];
+(function walkDocs(dir) {
+  for (const name of readdirSync(join(ROOT, dir))) {
+    const p = dir + '/' + name;
+    if (statSync(join(ROOT, p)).isDirectory()) walkDocs(p);
+    else if (name.endsWith('.md')) DOCS.push(p);
+  }
+})('docs');
 
 // 收集 src/ 底下所有程式檔
 const files = [];
@@ -41,6 +48,11 @@ for (const doc of DOCS) {
       if (/xxx/i.test(m[1])) continue; // 範例用的佔位名稱
       if (/新增\s*$/.test(line.slice(0, m.index))) continue; // 「新增 `x.js`」是預計要做的檔案
       if (!resolve(m[1]).length) problems.push(`${doc}:${i + 1} 找不到檔案 ${m[1]}`);
+    }
+    // 0) Markdown 連結 [文字](相對路徑)：連到的文件或資料夾要存在
+    for (const m of line.matchAll(/\]\(([^)#\s]+)\)/g)) {
+      if (/^https?:/.test(m[1])) continue;
+      if (!existsSync(join(ROOT, dirname(doc), decodeURI(m[1])))) problems.push(`${doc}:${i + 1} 連結失效 ${m[1]}`);
     }
     // 2) 「檔案 › `名稱`、`名稱`」或「檔案（`名稱`、`名稱`）」：名稱要出現在那個檔案裡
     for (const m of line.matchAll(/`([\w./-]+\.(?:js|jsx))`\s*(?:›|（)\s*((?:`[^`]+`[、，,\s/]*)+)/g)) {

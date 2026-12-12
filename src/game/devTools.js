@@ -3,7 +3,7 @@ import { segDistance } from './systems/CollisionSystem.js';
 
 /**
  * 開發模式測試工具：window.__dev（只在 dev server 掛上，正式版不會有）。
- * 把每次驗證都要重打的步驟做成一行指令，用法見 docs/改法速查.md 的「測試」。
+ * 把每次驗證都要重打的步驟做成一行指令，用法見 docs/測試除錯/測試方法.md。
  *
  *   __dev.start()                 備份玩家存檔 → 開新遊戲 → 跳過登入演出
  *   __dev.end()                   還原玩家存檔、解除自由鏡頭與關霧（測完一定要呼叫）

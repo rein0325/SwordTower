@@ -1,6 +1,6 @@
 import { GrassMask } from './grassMask.js';
 import * as THREE from 'three';
-import { heightTexture, HEIGHT_GLSL } from './height.js';
+import { heightTexture, HEIGHT_GLSL, EXT } from './height.js';
 import { START_TOWN, MINE_TOWN, TOWER_TOWN, BOSS_PLAZA, MOUNTAIN, PONDS } from '../../data/worldMap.js';
 import { ROAD_SEGS } from './layout.js';
 import { streetsGLSL } from './startStreets.js';
@@ -14,13 +14,51 @@ import { streetsGLSL } from './startStreets.js';
 
 const f = (n) => n.toFixed(2);
 const vec2 = (x, z) => `vec2(${f(x)}, ${f(z)})`;
-const NR = ROAD_SEGS.length;
 const NP = PONDS.length;
 
+/**
+ * 道路距離貼圖：道路是幾百段的彎曲折線，shader 每個像素逐段算太慢，
+ * 所以先在 JS 算好「離路邊多遠」存成貼圖（每 ROAD_PX 公尺一格，涵蓋 ±EXT，線性內插）。
+ * 存的是 clamp(距離, ROAD_LO, ROAD_HI) 對應到 0~255。
+ */
+const ROAD_PX = 2;
+const ROAD_LO = -6;
+const ROAD_HI = 10;
+const ROAD_N = Math.round((EXT * 2) / ROAD_PX);
+let roadTex = null;
+export function roadTexture() {
+  if (roadTex) return roadTex;
+  const data = new Uint8Array(ROAD_N * ROAD_N).fill(255);
+  const k = 255 / (ROAD_HI - ROAD_LO);
+  for (const s of ROAD_SEGS) {
+    const reach = s.w + ROAD_HI;
+    const i0 = Math.max(0, Math.floor((Math.min(s.ax, s.bx) - reach + EXT) / ROAD_PX));
+    const i1 = Math.min(ROAD_N - 1, Math.ceil((Math.max(s.ax, s.bx) + reach + EXT) / ROAD_PX));
+    const j0 = Math.max(0, Math.floor((Math.min(s.az, s.bz) - reach + EXT) / ROAD_PX));
+    const j1 = Math.min(ROAD_N - 1, Math.ceil((Math.max(s.az, s.bz) + reach + EXT) / ROAD_PX));
+    const ex = s.bx - s.ax;
+    const ez = s.bz - s.az;
+    const ee = ex * ex + ez * ez || 1;
+    for (let j = j0; j <= j1; j++) {
+      const z = -EXT + (j + 0.5) * ROAD_PX;
+      for (let i = i0; i <= i1; i++) {
+        const x = -EXT + (i + 0.5) * ROAD_PX;
+        const t = Math.max(0, Math.min(1, ((x - s.ax) * ex + (z - s.az) * ez) / ee));
+        const d = Math.hypot(x - s.ax - ex * t, z - s.az - ez * t) - s.w;
+        const v = Math.round((Math.max(ROAD_LO, Math.min(ROAD_HI, d)) - ROAD_LO) * k);
+        const idx = j * ROAD_N + i;
+        if (v < data[idx]) data[idx] = v;
+      }
+    }
+  }
+  roadTex = new THREE.DataTexture(data, ROAD_N, ROAD_N, THREE.RedFormat, THREE.UnsignedByteType);
+  roadTex.magFilter = roadTex.minFilter = THREE.LinearFilter;
+  roadTex.needsUpdate = true;
+  return roadTex;
+}
+
 export const TERRAIN_GLSL = /* glsl */ `
-const int NR = ${NR};
-const vec4 RS[NR] = vec4[NR](${ROAD_SEGS.map((r) => `vec4(${f(r.ax)}, ${f(r.az)}, ${f(r.bx)}, ${f(r.bz)})`).join(', ')});
-const float RW[NR] = float[NR](${ROAD_SEGS.map((r) => f(r.w)).join(', ')});
+uniform sampler2D uRoad;
 const int NP = ${NP};
 const vec3 PONDS[NP] = vec3[NP](${PONDS.map((p) => `vec3(${f(p.x)}, ${f(p.z)}, ${f(p.r)})`).join(', ')});
 const vec2 ST = ${vec2(START_TOWN.x, START_TOWN.z)};
@@ -41,15 +79,14 @@ float highW(vec2 w){ return smoothstep(${f(MOUNTAIN.u1 - 10)}, ${f(MOUNTAIN.u1 +
 
 vec3 grassCol(vec2 w){
   float n = fbm(w*0.07);
-  vec3 g = mix(vec3(0.06, 0.19, 0.03), vec3(0.20, 0.42, 0.07), n);
+  vec3 g = mix(vec3(0.075, 0.205, 0.045), vec3(0.22, 0.43, 0.085), n);
   g = mix(g, vec3(0.38, 0.40, 0.10), smoothstep(0.55, 0.8, fbm(w*0.025 + 3.0))*0.55); // 偏黃的乾草區
-  g = mix(g, g*vec3(0.62, 0.8, 0.62), forestW(w));
+  g = mix(g, g*vec3(0.66, 0.84, 0.68), forestW(w));
   g = mix(g, g*vec3(1.12, 0.98, 0.72) + vec3(0.04, 0.03, 0.0), highW(w)*0.85);
   return g * (0.88 + 0.24*fbm(w*0.6 + 7.0));
 }
 float roadMask(vec2 w){
-  float d = 1e9;
-  for (int i = 0; i < NR; i++) d = min(d, segD(w, RS[i].xy, RS[i].zw) - RW[i]);
+  float d = texture2D(uRoad, (w + ${f(EXT)}) / ${f(ROAD_N * ROAD_PX)}).r * ${f(ROAD_HI - ROAD_LO)} + ${f(ROAD_LO)}; // 道路距離貼圖（roadTexture）
   float e = (vn(w*1.3) - 0.5)*0.9;
   return 1.0 - smoothstep(-0.6 + e, 0.25 + e, d);
 }
@@ -155,6 +192,7 @@ vec3 groundCol(vec2 w){
 export function terrainMaterial() {
   const m = new THREE.MeshLambertMaterial({ color: '#ffffff' });
   m.onBeforeCompile = (sh) => {
+    sh.uniforms.uRoad = { value: roadTexture() };
     sh.vertexShader = 'varying vec3 vWP;\n' + sh.vertexShader.replace(
       '#include <project_vertex>',
       '#include <project_vertex>\n  vWP = (modelMatrix * vec4(transformed, 1.0)).xyz;'
@@ -200,7 +238,7 @@ export function buildGrass(scene, { count = 90000, radius = 24, seed = 3 } = {})
   geo.instanceCount = count;
 
   const mask = new GrassMask();
-  const uniforms = { uT: { value: 0 }, uCenter: { value: new THREE.Vector2() }, uR: { value: radius }, uHeight: { value: heightTexture() }, uMask: { value: mask.texture }, uMaskC: { value: mask.center }, uMaskS: { value: mask.span } };
+  const uniforms = { uT: { value: 0 }, uCenter: { value: new THREE.Vector2() }, uR: { value: radius }, uHeight: { value: heightTexture() }, uRoad: { value: roadTexture() }, uMask: { value: mask.texture }, uMaskC: { value: mask.center }, uMaskS: { value: mask.span } };
   const mat = new THREE.MeshLambertMaterial({ color: '#ffffff', side: THREE.DoubleSide });
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);

@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { MAP_RADIUS, START_TOWN, MINE_TOWN, TOWER, TOWER_TOWN, BOSS_PLAZA, MOUNTAIN, PONDS, toAxis } from '../../data/worldMap.js';
-import { vnoise, roadDist } from './layout.js';
+import { vnoise, roadDist, HOMESTEADS } from './layout.js';
 
 /**
  * 地形起伏（純計算）：整張地圖的高度表，每 CELL 公尺一個取樣點。
  * - 城鎮、苔岩廣場、水池、山脈一帶是平地（高度 0），往外慢慢變成丘陵
  * - 道路上的起伏壓低成 35%，走起來比較平順
+ * - 野外房子腳下整平（HOMESTEADS 的 y 會記下平台高度）
  * - 地面網格、草、樹、石頭、角色、鏡頭都用同一張表（heightAt），所以不會浮空或陷進地裡
  * 地圖圈外（高塔內部）一律是 0。
  */
@@ -38,6 +39,19 @@ function flatMask(x, z) {
 
 /** 原始高度（沒有快取，建表用） */
 function rawHeight(x, z) {
+  let h = hillHeight(x, z);
+  // 野外房子（layout.js › HOMESTEADS）：腳下整平成一塊平台，往外慢慢接回原本的起伏
+  for (const p of HOMESTEADS) {
+    if (Math.abs(x - p.x) > p.r + 28 || Math.abs(z - p.z) > p.r + 28) continue;
+    const d = Math.hypot(x - p.x, z - p.z);
+    if (p.y === undefined) p.y = hillHeight(p.x, p.z);
+    h = p.y + (h - p.y) * smooth(p.r - 4, p.r + 28, d);
+  }
+  return h;
+}
+
+/** 丘陵高度（不含房子的整平） */
+function hillHeight(x, z) {
   if (Math.hypot(x, z) > MAP_RADIUS + 150) return 0;
   const m = flatMask(x, z);
   if (m <= 0) return 0;

@@ -6,6 +6,7 @@ import { Scatter } from './scatter.js';
 import { buildStartTown } from './startTown.js';
 import { buildMountains } from './mountains.js';
 import { buildSmallTowns } from './smallTowns.js';
+import { buildWildHouses } from './wildHouses.js';
 import { buildTowerInterior } from './towerInterior.js';
 import { placements } from './placements.js';
 import { MAP_RADIUS } from '../../data/worldMap.js';
@@ -13,7 +14,7 @@ import { terrainGeometry } from './height.js';
 
 /**
  * 建立第一層「試煉之地」（直徑 4 公里，版面在 data/worldMap.js）：
- * 天空與光、地面與草地、起始之鎮、山脈與礦坑隧道、礦工小鎮、迷宮區與高塔、野外植被（scatter，跟著玩家載入）。
+ * 天空與光、地面與草地、起始之鎮、山脈與礦坑隧道、礦工小鎮、迷宮區與高塔、野外零星的房子、野外植被（scatter，跟著玩家載入）。
  *
  * 回傳 { sun, hemi, obstacles, constraints, grass, scatter, tunnelGate }
  * - obstacles：固定的碰撞物（圓、線段），CollisionSystem 建立時放進空間格子
@@ -50,6 +51,7 @@ export function buildWorld(scene) {
   buildStartTown(scene, obstacles, constraints);
   const { tunnelGate } = buildMountains(scene, obstacles, constraints);
   buildSmallTowns(scene, obstacles);
+  buildWildHouses(scene, obstacles);
   buildTowerInterior(scene, obstacles, constraints);
 
   // 野外植被：避開採集點、設施、傳送石

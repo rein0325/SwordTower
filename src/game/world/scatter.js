@@ -218,13 +218,18 @@ export class Scatter {
         const hy = forest ? 1.35 : 1;
         const ox = 0.3 * sc * Math.cos(rot);
         const oz = -0.3 * sc * Math.sin(rot);
-        const tint = forest ? new THREE.Color(0.78, 0.92, 0.8) : null;
-        const b1 = { x: t.x, y: gy + 2.9 * sc * hy, z: t.z, r: 1.55 * sc, tint };
-        const b2 = { x: t.x + ox, y: gy + 3.9 * sc * hy, z: t.z + oz, r: 1.1 * sc, tint };
+        const tint = forest ? new THREE.Color(0.82, 0.96, 0.82) : null;
+        // 同樣兩顆樹冠實例，改用不對稱比例與偏移，減少複製貼上的球形感。
+        const crownWide = 0.9 + t.r1 * 0.22;
+        const crownLean = (t.r2 - 0.5) * 0.42 * sc;
+        const b1 = { x: t.x + crownLean, y: gy + 2.85 * sc * hy, z: t.z - crownLean * 0.45, r: 1.58 * sc, tint };
+        const b2 = { x: t.x + ox + crownLean * 0.6, y: gy + (3.75 + t.r2 * 0.28) * sc * hy, z: t.z + oz, r: 1.12 * sc, tint };
+        b1.scale = [crownWide, 0.88 + t.r2 * 0.18, 1.08 - t.r1 * 0.16];
+        b2.scale = [0.92 + t.r2 * 0.18, 0.92 + t.r1 * 0.16, 1.08 - t.r2 * 0.14];
         blobs.push(b1, b2);
         [b1, b2].forEach((b, m) => {
-          balls.setMatrixAt(k * 2 + m, M.compose(P.set(b.x, b.y, b.z), Q.identity(), S.setScalar(b.r * 0.92)));
-          C.set(m ? '#5f9a3c' : '#4c8a34');
+          balls.setMatrixAt(k * 2 + m, M.compose(P.set(b.x, b.y, b.z), Q.setFromEuler(E.set((t.r1 - 0.5) * 0.12, rot, (t.r2 - 0.5) * 0.14)), S.set(b.r * 0.92 * b.scale[0], b.r * 0.92 * b.scale[1], b.r * 0.92 * b.scale[2])));
+          C.set(m ? '#639b43' : '#4e8738').offsetHSL((t.r2 - 0.5) * 0.025, (t.r1 - 0.5) * 0.08, (t.r1 - 0.5) * 0.055);
           if (tint) C.multiply(tint);
           balls.setColorAt(k * 2 + m, C);
         });
@@ -257,7 +262,7 @@ export class Scatter {
         const r = 0.4 + t.r1 * (high ? 2.2 : 1.1);
         const gy = heightAt(t.x, t.z);
         rocks.setMatrixAt(k, M.compose(P.set(t.x, gy + r * 0.5, t.z), Q.setFromEuler(E.set(t.r2 * 3, t.r1 * 5, t.r2 * 2)), S.set(r, r * 0.7, r)));
-        C.setHSL(0.08, 0.05, 0.5 + t.r2 * 0.12);
+        C.setHSL(0.075 + (t.r1 - 0.5) * 0.025, 0.07 + t.r2 * 0.035, 0.43 + t.r2 * 0.16);
         rocks.setColorAt(k, C);
         addObstacle({ x: t.x, z: t.z, r: r * 0.9, h: gy + r * 1.15 }); // h 是絕對高度
       });
@@ -271,7 +276,7 @@ export class Scatter {
       items.bushes.forEach((t, k) => {
         const r = 0.5 + t.r1 * 0.6;
         bushes.setMatrixAt(k, M.compose(P.set(t.x, heightAt(t.x, t.z) + r * 0.45, t.z), Q.identity(), S.set(r * 1.3, r * 0.8, r * 1.3)));
-        C.setHSL(0.26 + t.r2 * 0.05, 0.5, 0.25 + t.r1 * 0.08);
+        C.setHSL(0.25 + t.r2 * 0.075, 0.48 + t.r1 * 0.12, 0.23 + t.r1 * 0.11);
         bushes.setColorAt(k, C);
       });
       bushes.castShadow = true;

@@ -15,7 +15,7 @@ export default function App() {
     gameRef.current = game;
     if (import.meta.env.DEV) {
       window.__game = game;
-      installDevTools(game); // window.__dev 測試指令（docs/改法速查.md）
+      installDevTools(game); // window.__dev 測試指令（docs/測試除錯/測試方法.md）
       if (window.__TOWER_DEBUG) installDebugMode(game); // 除錯版 /debug.html：傳送、加速、飛行、錯誤顯示
     }
     const unsub = game.subscribe(setHud);

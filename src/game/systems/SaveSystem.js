@@ -2,7 +2,7 @@ const SAVE_KEY = 'project-tower-save-v1';
 
 /**
  * 本機存檔（localStorage）。收到 'progress' 事件就自動存檔。
- * 存的內容：角色成長、任務狀態、遊玩統計。格式見 SPEC.md「存檔格式」。
+ * 存的內容：角色成長、任務狀態、遊玩統計。格式見 docs/程式架構/存檔格式.md。
  */
 export class SaveSystem {
   constructor(game) {

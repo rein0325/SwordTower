@@ -1,6 +1,6 @@
 /**
  * 第一層「試煉之地」大地圖配置：純資料＋座標換算，不碰 Three.js。
- * 企畫說明與數值總表見 docs/第一層設計.md（改這裡要同步那份文件）。
+ * 企畫說明與數值總表見 docs/企畫/第一層設計.md（改這裡要同步那份文件）。
  *
  * 座標：+x = 東、-z = 北，中心 (0, 0)，半徑 2000 公尺。
  * 主軸 u：西南 → 東北（起始之鎮 → 高塔）；側向 v：指向東南。
@@ -82,18 +82,102 @@ export const TUNNEL = {
 };
 
 // ---------- 道路（世界座標折線） ----------
+/** 可重現的亂數（0~1） */
+function rng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+/** 向心 Catmull-Rom（不會在控制點間距不均時打結）：p1 → p2 之間 t ∈ [0, 1] */
+function catmull(p0, p1, p2, p3, t) {
+  const d = (a, b) => Math.max(1e-3, Math.sqrt(Math.hypot(b[0] - a[0], b[1] - a[1])));
+  const t1 = d(p0, p1);
+  const t2 = t1 + d(p1, p2);
+  const t3 = t2 + d(p2, p3);
+  const u = t1 + (t2 - t1) * t;
+  const L = (a, b, ta, tb) => [0, 1].map((k) => ((tb - u) * a[k] + (u - ta) * b[k]) / (tb - ta));
+  const a1 = L(p0, p1, 0, t1);
+  const a2 = L(p1, p2, t1, t2);
+  const a3 = L(p2, p3, t2, t3);
+  const b1 = L(a1, a2, 0, t2);
+  const b2 = L(a2, a3, t1, t3);
+  return L(b1, b2, t1, t2);
+}
+/**
+ * 彎曲的道路：曲線穿過每個控制點，再疊上兩種波長的左右擺動。
+ * 兩端 calm 公尺內擺動漸弱（城門、隧道口、交會點不會歪掉）；step 取樣間距、amp 擺動幅度、seed 決定擺動的樣子。
+ */
+function winding(ctrl, { amp = 18, step = 14, seed = 1, calm = 60 } = {}) {
+  const P = (i) => ctrl[Math.max(0, Math.min(ctrl.length - 1, i))];
+  const ext = (i, j) => [2 * P(i)[0] - P(j)[0], 2 * P(i)[1] - P(j)[1]]; // 兩端外插的虛擬控制點
+  const dense = [];
+  for (let i = 0; i < ctrl.length - 1; i++) {
+    const p0 = i === 0 ? ext(0, 1) : P(i - 1);
+    const p3 = i === ctrl.length - 2 ? ext(i + 1, i) : P(i + 2);
+    const n = Math.max(2, Math.ceil(Math.hypot(P(i + 1)[0] - P(i)[0], P(i + 1)[1] - P(i)[1]) / 3));
+    for (let k = 0; k < n; k++) dense.push(catmull(p0, P(i), P(i + 1), p3, k / n));
+  }
+  dense.push(P(ctrl.length - 1));
+  const acc = [0];
+  for (let i = 1; i < dense.length; i++) acc.push(acc[i - 1] + Math.hypot(dense[i][0] - dense[i - 1][0], dense[i][1] - dense[i - 1][1]));
+  const total = acc[acc.length - 1];
+  const r = rng(seed);
+  const w1 = 210 + r() * 110;
+  const w2 = 80 + r() * 40;
+  const f1 = r() * 6.28;
+  const f2 = r() * 6.28;
+  const sm = (x) => {
+    const t = Math.max(0, Math.min(1, x));
+    return t * t * (3 - 2 * t);
+  };
+  const out = [];
+  const n = Math.max(1, Math.round(total / step));
+  let j = 0;
+  for (let k = 0; k <= n; k++) {
+    const s = (k / n) * total;
+    while (j < dense.length - 2 && acc[j + 1] < s) j++;
+    const t = (s - acc[j]) / (acc[j + 1] - acc[j] || 1);
+    const [ax, az] = dense[j];
+    const [bx, bz] = dense[j + 1];
+    const tl = Math.hypot(bx - ax, bz - az) || 1;
+    const off = amp * sm(s / calm) * sm((total - s) / calm) * (0.7 * Math.sin((6.2832 * s) / w1 + f1) + 0.3 * Math.sin((6.2832 * s) / w2 + f2));
+    out.push([ax + (bx - ax) * t - ((bz - az) / tl) * off, az + (bz - az) * t + ((bx - ax) / tl) * off]);
+  }
+  return out;
+}
+/** 折線上離 p 最近的取樣點（支線接到幹道上用） */
+const nearestOn = (poly, [x, z]) => poly.reduce((b, q) => (Math.hypot(q[0] - x, q[1] - z) < Math.hypot(b[0] - x, b[1] - z) ? q : b));
+
 const join = toWorld(-1130);
+/** 塔下小鎮城門前（所有道路最後都匯到這裡） */
+const towerGate = toWorld(1600 - TOWER.radius - TOWER_TOWN.back - TOWER_TOWN.radius - 2);
+// 主幹道：匯合點 → 苔岩廣場 → 礦坑隧道南口（廣場前一段比較直）
+const MAIN = winding([join, toWorld(-930, 55), toWorld(-700, 20), toWorld(-480, -50), toWorld(-300, -20), toWorld(-110, 35), toWorld(60, 0), toWorld(150, 0)], { amp: 22, seed: 3, calm: 110 });
+// 高地大路：礦工小鎮東北門 → 高地 → 塔下小鎮
+const HIGH = winding([toWorld(560), toWorld(680, -35), toWorld(820, -50), toWorld(950, 30), toWorld(1100, 20), towerGate], { amp: 20, seed: 7, calm: 50 });
+/**
+ * 每條路最後都通得到塔下小鎮：北門、東門 → 匯合點 → 主幹道 → 隧道 → 礦工小鎮 → 高地 → 塔下小鎮；
+ * 森林、平原小徑接回主幹道，高地南北兩條支線再接回高地大路。
+ */
 export const ROADS = [
-  // 主幹道：北門、東門 → 匯合點 → 小 BOSS 廣場
-  { w: 4, pts: [[stx, stz - 266], [stx + 40, stz - 300], join] },
-  { w: 4, pts: [[stx + 266, stz], [stx + 300, stz - 40], join] },
-  { w: 4.5, pts: [join, toWorld(-700, 30), toWorld(-300, -25), toWorld(60, 0), toWorld(150, 0)] },
-  // 隧道北口 → 礦工小鎮 → 高地 → 迷宮區外圍
-  { w: 4, pts: [toWorld(400), toWorld(530), toWorld(800, -40), toWorld(1060, 25), toWorld(1600 - TOWER.radius - TOWER_TOWN.back - TOWER_TOWN.radius - 2)] },
-  // 西門 → 森林小徑
-  { w: 3, pts: [[stx - 266, stz], [stx - 300, stz - 120], toWorld(-1200, -500), toWorld(-700, -650), toWorld(-200, -450), toWorld(60, -30)] },
-  // 南門 → 平原小徑
-  { w: 3, pts: [[stx, stz + 266], [stx + 120, stz + 300], toWorld(-1250, 520), toWorld(-700, 650), toWorld(-200, 420), toWorld(60, 30)] },
+  { w: 4, pts: winding([[stx, stz - 266], [stx + 40, stz - 300], toWorld(-1260, -120), join], { amp: 10, seed: 1, calm: 40 }) },
+  { w: 4, pts: winding([[stx + 266, stz], [stx + 300, stz - 40], toWorld(-1240, 110), join], { amp: 10, seed: 2, calm: 40 }) },
+  { w: 4.5, pts: MAIN },
+  // 隧道北口 → 礦工小鎮 → 東北門（鎮裡是直的，木樁圍牆的開口對著它）
+  { w: 4, pts: [toWorld(400), toWorld(560)] },
+  { w: 4, pts: HIGH },
+  // 西門 → 森林小徑 → 接回主幹道
+  { w: 3, pts: winding([[stx - 266, stz], [stx - 300, stz - 120], toWorld(-1200, -500), toWorld(-950, -640), toWorld(-700, -650), toWorld(-420, -560), toWorld(-200, -430), toWorld(-80, -170), nearestOn(MAIN, toWorld(-10, 0))], { amp: 26, seed: 11 }) },
+  // 南門 → 平原小徑 → 接回主幹道
+  { w: 3, pts: winding([[stx, stz + 266], [stx + 120, stz + 300], toWorld(-1250, 520), toWorld(-980, 640), toWorld(-700, 650), toWorld(-430, 560), toWorld(-200, 420), toWorld(-90, 180), nearestOn(MAIN, toWorld(10, 0))], { amp: 26, seed: 13 }) },
+  // 高地北線、南線：從高地大路岔出去繞一圈，再接回去
+  { w: 3, pts: winding([nearestOn(HIGH, toWorld(640)), toWorld(720, -170), toWorld(880, -270), toWorld(1040, -220), toWorld(1130, -90), nearestOn(HIGH, toWorld(1170))], { amp: 20, seed: 17 }) },
+  { w: 3, pts: winding([nearestOn(HIGH, toWorld(700)), toWorld(760, 170), toWorld(880, 250), toWorld(1020, 210), toWorld(1110, 90), nearestOn(HIGH, toWorld(1150))], { amp: 20, seed: 19 }) },
 ];
 
 // 礦工小鎮的泥土小路（併進 ROADS，地面、小地圖、擺放都會自動跟著）

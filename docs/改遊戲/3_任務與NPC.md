@@ -1,0 +1,74 @@
+# 任務、NPC、對話、商店
+
+[數值](1_數值參數.md)・[場景](2_場景地圖.md)・[任務NPC](3_任務與NPC.md)・[戰鬥](4_戰鬥與敵人.md)・[成長裝備](5_角色成長與裝備.md)・[生活技能](6_生活技能與製作.md)・[介面](7_介面與選單.md)・[外觀特效](8_外觀特效鏡頭.md)
+
+> **這份管：** 任務內容與進度、NPC（位置、造型、對話、特殊服務）、E 鍵互動、情報商與 col 金錢、攻略之碑、隱藏 NPC。
+> **不在這裡：** NPC 站的城鎮建築 → [2_場景地圖](2_場景地圖.md)；城門警衛 → [2_場景地圖](2_場景地圖.md)；NPC 積木人物造型的程式 → [8_外觀特效鏡頭](8_外觀特效鏡頭.md)。
+> 路徑沒寫前綴時：`game/` = `src/game/`、`data/` = `src/data/`、`ui/` = `src/ui/`。
+
+## 快速對照：改什麼 → 開哪個檔
+
+| 要改的東西 | 檔案（› 函式） |
+|---|---|
+| 金錢 col、收購價、地圖情報價格、探索半徑 | `data/economy.js` |
+| 商店（情報商）、地圖迷霧、設定 | `game/systems/ShopSystem.js`（介面 `ui/ShopPanel.jsx`）、`ExplorationSystem.js`、`SettingsSystem.js` |
+| 任務、NPC | `data/quests.js` |
+| 任務進度、回報、獎勵 | `game/systems/QuestSystem.js`；狀態在 `game/model/QuestLog.js` |
+| NPC 對話選項（`service`：`heal` 休息、`inn` 住宿休息＋存檔、`shop` 交易） | `game/systems/DialogSystem.js` |
+| E 鍵互動（找目標、提示文字） | `game/systems/InteractionSystem.js` |
+| 攻略之碑（黑鐵宮石碑、按 E 面板）、隱藏 NPC（找到才上地圖）、樓層資料 | `game/systems/TownSystem.js`；石碑模型 `entities/Stele.js`；面板 `ui/StelePanel.jsx`；資料 `data/floors.js` |
+
+## 常見改法與注意事項（踩過的坑）
+
+| 要做的事 | 改哪裡 | 注意 |
+|---|---|---|
+| 新的 E 鍵互動物件 | 在某個系統寫 `interactables()` 回傳 `{ kind, obj, r, text }`，在 `InteractionSystem.candidates()` 加進去、`activate()` 處理 | 例：`TownSystem` 的攻略之碑 |
+| 隱藏 NPC（找到才上地圖） | `data/quests.js` › `NPCS[].hidden: true` | 由 `TownSystem` 判斷，地圖過濾在 `HudSnapshot.js` |
+| NPC 特殊服務 | `NPCS[].service`（`heal` / `inn` / `shop`）；選項與效果在 `DialogSystem.build()`、`action()` | |
+
+## 系統細節
+
+| 系統 | 邏輯 | 資料 |
+|---|---|---|
+| 任務狀態 | `model/QuestLog.js`（`status / accept / onKill / refreshCollect / complete`） | `data/quests.js` › `QUESTS` |
+| 擊殺／收集進度 | `systems/QuestSystem.js` › `onEnemyKilled()`（監聽 `enemyKilled`） | `objective` |
+| 接受任務 | `systems/QuestSystem.js` › `accept()` | — |
+| 回報與獎勵 | `systems/QuestSystem.js` › `turnIn()`、`describeReward()` | `QUESTS[].reward` |
+| NPC 頭上 ! ? | `systems/QuestSystem.js` › `npcMark()` → `entities/Npc.js` › `updateUI()` | — |
+| NPC 模型與轉頭 | `entities/Npc.js`（模型沿用 `playerModel.js`） | `NPCS[].look` |
+| 互動偵測（F） | `systems/InteractionSystem.js` › `update()`、`activate()` | `PLAYER.interactRange` |
+| 對話內容與選項 | `systems/DialogSystem.js` › `build()`、`action()` | `NPCS[].greeting`、`QUESTS[].desc / completeText` |
+| 對話框介面 | `ui/Menu.jsx` › `Dialog` | — |
+| 藥師休息 | `systems/DialogSystem.js` › `action()` 的 `heal` | `NPCS[].service: 'heal'` |
+| 旅館住宿（回滿＋存檔） | `systems/DialogSystem.js` › `action()` 的 `inn` | `NPCS[].service: 'inn'`（旅館老闆 博恩） |
+| 攻略之碑（黑鐵宮） | `systems/TownSystem.js`（`floors`、`progressText`、`openStele`、`recordClear`）；石碑 `entities/Stele.js`（`refresh` 重畫刻字）；面板 `ui/StelePanel.jsx`；`game.state = 'stele'` | `data/floors.js` › `FLOORS`、`LOCKED_SHOWN`；首次攻略日期 `char.flags.floorClears` |
+| 隱藏 NPC（情報商 薇拉） | `systems/TownSystem.js` › `update()`、`npcVisible()`；地圖過濾在 `HudSnapshot.js` | `NPCS[].hidden`；找到的記在 `char.flags.foundNpcs` |
+| HUD 任務追蹤 | `systems/QuestSystem.js` › `tracked()` → `ui/Hud.jsx` › `QuestTracker` | — |
+| 任務清單 | `systems/QuestSystem.js` › `all()` → `ui/Menu.jsx` › `QuestTab` | — |
+| 金錢 col（擊殺、任務、賣東西） | `ProgressionSystem.addCol()`；`Character.col` | `data/economy.js` › `CURRENCY`、`START_COL`、`killCol`、`MATERIAL_PRICE`、`itemPrice` |
+| 商店（情報商 薇拉，起始之鎮） | `systems/ShopSystem.js`；對話選項 `DialogSystem`（`service: 'shop'`）；介面 `ui/ShopPanel.jsx`；`game.state = 'shop'` | `data/economy.js` › `MAP_INFO` |
+
+## 目前的任務
+
+| id | 類型 | 委託人 | 目標 | 前置 | 獎勵 |
+|---|---|---|---|---|---|
+| `main1` | 主線 | 嚮導 艾琳 | 討伐野豬（兩種皆算，`boar_any`）×6 | — | 經驗 80、嚮導的旅行外套 |
+| `main2` | 主線 | 嚮導 艾琳 | 擊敗苔岩守衛 | `main1` | 經驗 300 |
+| `side1` | 支線 | 藥師 托瑪 | 交出野豬獸脂 ×5（會扣除） | — | 經驗 50、藥水上限 +1 |
+| `side2` | 支線 | 嚮導 艾琳 | 討伐岩甲野豬 ×3 | — | 經驗 90、疾風護符 |
+| `side3` | 支線 | 藥師 托瑪 | 交出藥草 ×4（會扣除） | — | 經驗 40、強效回復藥 ×2 |
+
+- 狀態流程：`locked → available → active → ready → completed`
+- 擊殺任務只計算接受之後的擊殺；收集任務以背包內材料數量計算。
+
+## 新增任務
+
+1. `data/quests.js` › `QUESTS` 加一筆，`giver` 填 NPC id。
+2. 在該 NPC 的 `NPCS[].quests` 加入任務 id。
+3. 目標：`{ kind: 'kill', target, count }` 或 `{ kind: 'collect', target: 材料id, count }`（加 `consume: true` 會扣材料）。
+4. 新的獎勵類型：改 `systems/QuestSystem.js` › `turnIn()` 與 `describeReward()`。
+
+## 新增 NPC 或 NPC 功能
+
+1. `data/quests.js` › `NPCS` 加一筆（`pos`、`look`、`greeting`、`quests`）。
+2. 特殊功能（例如商店）：在 `systems/DialogSystem.js` › `build()` 依 `npc.data.service` 加選項，在 `action()` 加處理。功能本身複雜的話，另外寫一個 system（例如 `ShopSystem.js`），對話只負責呼叫它。

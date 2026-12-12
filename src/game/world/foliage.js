@@ -56,7 +56,7 @@ export function buildCanopies(scene, blobs, rand, { density = 55, shadow = true 
       const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rand() * 6.28, rand() * 6.28, rand() * 6.28));
       const local = nrm.clone().applyQuaternion(q.clone().invert()); // 抵銷葉片自己的旋轉
       const k = THREE.MathUtils.clamp(((p.y - (_c.y - b.r)) / (2 * b.r)) * 0.6 + Math.max(0, nrm.dot(SUN)) * 0.5, 0, 1);
-      const col = DARK.clone().lerp(LIGHT, k).offsetHSL(0, 0, (rand() - 0.5) * 0.05);
+      const col = DARK.clone().lerp(LIGHT, k).offsetHSL((rand() - 0.5) * 0.035, (rand() - 0.5) * 0.10, (rand() - 0.5) * 0.075);
       if (b.tint) col.multiply(b.tint);
       cards.push({ p, q, s: (0.7 + rand() * 0.5) * Math.max(0.8, b.r / 1.4), local, col });
     }

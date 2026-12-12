@@ -247,7 +247,8 @@ export const LORD = {
   enrageText: '領主扯下斗篷！攻擊變快了',
   level: 13,
   exp: 1200,
-  maxHp: 5200,
+  maxHp: 7800,
+  bars: 3, // 三條血：每條 maxHp / 3，打掉一條會怒吼
   radius: 1.4,
   hitHeight: 3.2,
   barHeight: 5.6,
@@ -266,7 +267,7 @@ export const LORD = {
     spin: { windup: 1.0, active: 0.55, recover: 1.0, damage: 76, radius: 5.2 }, // 迴旋斬
     leap: { windup: 1.6, air: 0.75, active: 0.12, recover: 1.3, damage: 105, radius: 3.6, height: 6, maxDist: 18 }, // 躍斬
   },
-  phase2: { hpRatio: 0.5, windupMult: 0.82, speedMult: 1.25 },
+  phase2: { hpRatio: 1 / 3, windupMult: 0.82, speedMult: 1.25 }, // 最後一條血才暴怒
   drops: { materials: [{ id: 'badge', chance: 1 }, { id: 'crystal', chance: 1 }] },
   firstKillDrop: 'rustfang',
 };

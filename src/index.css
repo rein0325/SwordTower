@@ -826,6 +826,13 @@ kbd {
 .boss-head .enemy-track { width: 240px; height: 11px; border-width: 2px; border-color: #ffe0d8; }
 .boss-head .enemy-track .fill { background: linear-gradient(90deg, #c42a4a, #ff6b5b 70%, #ffb08a); }
 .boss-head.enraged .enemy-track { box-shadow: 0 0 12px #ff4a3a99; }
+/* 多條血（data-layer = 剩幾條）：每條不同顏色，底色是下一條 */
+.boss-head[data-layer="3"] .enemy-track .fill { background: linear-gradient(90deg, #5a2ab8, #9a6bff 70%, #d0b8ff); }
+.boss-head[data-layer="3"] .enemy-track { background: #c4572a; }
+.boss-head[data-layer="2"] .enemy-track .fill { background: linear-gradient(90deg, #c4572a, #ff9a3b 70%, #ffd08a); }
+.boss-head[data-layer="2"] .enemy-track { background: #a8203c; }
+.boss-head[data-layer="3"] .enemy-track .trail, .boss-head[data-layer="2"] .enemy-track .trail { background: #fff6eecc; }
+.bar-count:not(:empty) { margin-left: 8px; font-size: 14px; font-weight: 900; color: #ffe27a; }
 .boss-tag:not(:empty) { margin-left: 8px; font-size: 11px; padding: 0 6px; border-radius: 3px; background: #ff5a4a; color: #fff; text-shadow: none; vertical-align: 2px; }
 .boss-head.staggered .boss-tag { background: #ffd84d; color: #12203a; }
 .poise-row { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 4px; }

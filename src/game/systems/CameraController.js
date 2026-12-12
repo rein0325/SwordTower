@@ -144,9 +144,13 @@ export class CameraController {
     const dz = Math.cos(this.yaw) * cp;
     let want = THIRD_DIST;
     const col = this.game.collision;
-    for (let k = 0.8; k <= THIRD_DIST; k += 0.35) {
-      if (col.blocksView(this.target.x + dx * k, this.target.y + dy * k, this.target.z + dz * k)) {
-        want = Math.max(1.1, k - 0.45);
+    // 除了正後方那條線，也檢查鏡頭左右（畫面邊緣）各 0.35m，免得畫面一角切進牆裡
+    const sx = Math.cos(this.yaw) * 0.35;
+    const sz = -Math.sin(this.yaw) * 0.35;
+    const hit = (x, y, z) => col.blocksView(x, y, z) || col.blocksView(x + sx, y, z + sz) || col.blocksView(x - sx, y, z - sz);
+    for (let k = 0.6; k <= THIRD_DIST; k += 0.3) {
+      if (hit(this.target.x + dx * k, this.target.y + dy * k, this.target.z + dz * k)) {
+        want = Math.max(0.7, k - 0.5);
         break;
       }
     }

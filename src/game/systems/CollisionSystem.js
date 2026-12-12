@@ -16,7 +16,7 @@ const VIEW_H = {
   tower: 30,
   bigtower: 700,
   pillar: 10,
-  twall: 12,
+  twall: 23,
   palace: 34,
 };
 
@@ -26,7 +26,7 @@ const VIEW_H = {
  * - 地形限制（山脈只能走隧道、護城河只能走橋）：world.constraints，每個是 (body) => void
  * - NPC、安全區、地圖邊界、角色互推
  *
- * 障礙物格式：圓 { x, z, r, h? }；牆 { ax, az, bx, bz, r, h?, off? }
+ * 障礙物格式：圓 { x, z, r, h? }；牆 { ax, az, bx, bz, r, h?, off?, box? }（box = 直角方框，rectCollider 產生）
  * h：頂部高度，跳得上去就能站（groundAt）；off = true 時暫時不擋（例如打開的柵欄）。
  */
 export class CollisionSystem {
@@ -44,10 +44,11 @@ export class CollisionSystem {
   add(o) {
     let x0, x1, z0, z1;
     if (o.ax !== undefined) {
-      x0 = Math.min(o.ax, o.bx) - o.r;
-      x1 = Math.max(o.ax, o.bx) + o.r;
-      z0 = Math.min(o.az, o.bz) - o.r;
-      z1 = Math.max(o.az, o.bz) + o.r;
+      const r = o.box ? o.r * 1.5 : o.r; // 方框的轉角比圓頭多出去
+      x0 = Math.min(o.ax, o.bx) - r;
+      x1 = Math.max(o.ax, o.bx) + r;
+      z0 = Math.min(o.az, o.bz) - r;
+      z1 = Math.max(o.az, o.bz) + r;
     } else {
       x0 = o.x - o.r;
       x1 = o.x + o.r;
@@ -89,11 +90,7 @@ export class CollisionSystem {
         if (Math.hypot(x - o.x, z - o.z) < o.r + 0.3) return true;
         continue;
       }
-      const dx = o.bx - o.ax;
-      const dz = o.bz - o.az;
-      const l2 = dx * dx + dz * dz || 1;
-      const t = Math.max(0, Math.min(1, ((x - o.ax) * dx + (z - o.az) * dz) / l2));
-      if (Math.hypot(x - o.ax - dx * t, z - o.az - dz * t) < o.r + 0.3) return true;
+      if (segDistance(o, x, z)[0] < 0.3) return true;
     }
     return false;
   }
@@ -117,11 +114,19 @@ export class CollisionSystem {
 
   /** 把 body 推出線段牆（膠囊） */
   static pushFromSegment(body, s) {
-    const ex = s.bx - s.ax;
-    const ez = s.bz - s.az;
-    const len2 = ex * ex + ez * ez || 1;
-    const t = Math.max(0, Math.min(1, ((body.pos.x - s.ax) * ex + (body.pos.z - s.az) * ez) / len2));
-    CollisionSystem.pushFromCircle(body, s.ax + ex * t, s.az + ez * t, s.r);
+    const [d, px, pz] = segDistance(s, body.pos.x, body.pos.z);
+    if (d >= body.radius) return;
+    // 往最近點的外側推到剛好貼著（在裡面時方向反過來）
+    let nx = body.pos.x - px;
+    let nz = body.pos.z - pz;
+    const n = Math.hypot(nx, nz);
+    if (n < 1e-5) return;
+    if (d < 0) {
+      nx = -nx;
+      nz = -nz;
+    }
+    body.pos.x = px + (nx / n) * body.radius;
+    body.pos.z = pz + (nz / n) * body.radius;
   }
 
   /**
@@ -144,12 +149,7 @@ export class CollisionSystem {
       if (o.off) continue;
       if (o.ax === undefined) {
         if (Math.hypot(x - o.x, z - o.z) < o.r) return true;
-      } else {
-        const ex = o.bx - o.ax;
-        const ez = o.bz - o.az;
-        const t = Math.max(0, Math.min(1, ((x - o.ax) * ex + (z - o.az) * ez) / (ex * ex + ez * ez || 1)));
-        if (Math.hypot(x - o.ax - ex * t, z - o.az - ez * t) < o.r) return true;
-      }
+      } else if (segDistance(o, x, z)[0] < 0) return true;
     }
     return false;
   }
@@ -208,3 +208,48 @@ export class CollisionSystem {
 }
 
 const EMPTY = [];
+
+/**
+ * (x, z) 到線段牆的有號距離（負值 = 在裡面）。
+ * box: true（rectCollider 產生的矩形建築）用方框算，轉角是直角；其他是兩端圓頭的膠囊。
+ * 回傳 [距離, 最近點 x, 最近點 z]；在方框裡面時最近點是最近的那一面上的點。
+ */
+export function segDistance(o, x, z) {
+  const ex = o.bx - o.ax;
+  const ez = o.bz - o.az;
+  const len = Math.hypot(ex, ez);
+  if (!o.box || len < 1e-4) {
+    const len2 = ex * ex + ez * ez || 1;
+    const t = Math.max(0, Math.min(1, ((x - o.ax) * ex + (z - o.az) * ez) / len2));
+    const px = o.ax + ex * t;
+    const pz = o.az + ez * t;
+    const d = Math.hypot(x - px, z - pz);
+    const k = d > 1e-6 ? o.r / d : 0;
+    return [d - o.r, px + (x - px) * k, pz + (z - pz) * k];
+  }
+  const ux = ex / len;
+  const uz = ez / len;
+  const mx = (o.ax + o.bx) / 2;
+  const mz = (o.az + o.bz) / 2;
+  const du = (x - mx) * ux + (z - mz) * uz; // 沿長邊
+  const dv = (x - mx) * -uz + (z - mz) * ux; // 沿短邊
+  const U = len / 2 + o.r;
+  const V = o.r;
+  const ou = Math.abs(du) - U;
+  const ov = Math.abs(dv) - V;
+  let cu, cv, d;
+  if (ou > 0 || ov > 0) {
+    cu = Math.max(-U, Math.min(U, du));
+    cv = Math.max(-V, Math.min(V, dv));
+    d = Math.hypot(Math.max(ou, 0), Math.max(ov, 0));
+  } else if (ou > ov) {
+    cu = Math.sign(du) * U;
+    cv = dv;
+    d = ou;
+  } else {
+    cu = du;
+    cv = Math.sign(dv) * V;
+    d = ov;
+  }
+  return [d, mx + ux * cu - uz * cv, mz + uz * cu + ux * cv];
+}

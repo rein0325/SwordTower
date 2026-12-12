@@ -9,6 +9,7 @@ import { towerLayout } from '../world/towerLayout.js';
  *   - 跳過標題與登入演出，直接進遊戲；預設無敵、體力無限
  *   - 數字鍵 1~0 傳送、= / - 調移動速度、N 飛行穿牆、K 無敵、O 霧、` 說明
  *   - 畫面上直接顯示錯誤（同樣的錯誤合併計數）、座標、區域、FPS
+ *   - 塔內往上的樓梯冒金色光柱，穿牆看得到（TowerSystem.setDebugGlow）
  * 只在 dev server 掛上（App.jsx 檢查 import.meta.env.DEV 與 window.__TOWER_DEBUG）。
  */
 export function installDebugMode(game) {
@@ -199,6 +200,7 @@ export function installDebugMode(game) {
     else game.newGame();
     game.finishBoot(game.char.name || '除錯員');
   }
+  game.tower.setDebugGlow(true); // 塔內往上的樓梯冒金色光柱（穿牆看得到）
   drawInfo();
   window.__debug = { st, teleport: (i) => teleport(spots[i]), setSpeed, errors, clearErrors };
 }

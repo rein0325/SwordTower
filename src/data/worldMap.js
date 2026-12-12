@@ -134,7 +134,7 @@ export const ZONES = {
  * 節點排成 rings 圈 × 每圈 sectors 個，深度優先走出迷宮後再打通 loops 條環路；hw 通道半寬、bend 通道中間折出去的距離。
  * 三層＋塔頂王座之間，各層沿 x 軸排開，相隔 gap。
  */
-export const TOWER_INSIDE = { x: 0, z: 6000, gap: 600, R: 230, floors: 3, throneR: 26, wallH: 9, rings: 5, sectors: 14, hw: 3.6, loops: 10, bend: 8 };
+export const TOWER_INSIDE = { x: 0, z: 6000, gap: 600, R: 230, floors: 3, throneW: 22, throneL: 42, throneH: 22, wallH: 9, rings: 5, sectors: 14, hw: 3.6, loops: 10, bend: 8 };
 
 const dist = (x, z, o) => Math.hypot(x - o.x, z - o.z);
 

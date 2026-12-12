@@ -126,14 +126,15 @@ function buildCeiling(scene) {
         void main(){
           vec2 p = vW.xz;
           float rock = n2(p * 0.004) * 0.5 + n2(p * 0.013) * 0.3 + n2(p * 0.05) * 0.2;
-          vec3 col = uTint * (0.65 + rock * 0.6);
+          // 很淡的灰：底色往白拉，只留一點岩石明暗；多邊形拼接的線條保留
+          vec3 col = mix(uTint, vec3(1.0), 0.45) * (0.88 + rock * 0.2);
           float hex = hexLine(p / 90.0);
-          col = mix(col, vec3(0.75, 0.85, 0.95), hex * 0.35);
+          col = mix(col, vec3(0.62, 0.66, 0.74), hex * 0.5);
           float dt = length(p - uTower) - uTowerR;
           float near = 1.0 - smoothstep(0.0, 650.0, dt); // 高塔周圍：岩盤往下長的樣子，比較清楚
           float edge = 1.0 - smoothstep(${(MAP_RADIUS - 200).toFixed(1)}, ${(MAP_RADIUS + 650).toFixed(1)}, length(p));
-          float a = (uAlpha * (0.55 + rock * 0.7) + hex * 0.08 + near * near * 0.8) * edge;
-          gl_FragColor = vec4(col, clamp(a, 0.0, 0.95));
+          float a = (uAlpha * (0.45 + rock * 0.4) + hex * 0.1 + near * near * 0.06) * edge;
+          gl_FragColor = vec4(col, clamp(a, 0.0, 0.3)); // 不管哪裡都看得到後面的藍天
         }`,
     })
   );

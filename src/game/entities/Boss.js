@@ -472,9 +472,21 @@ export class Boss {
     if (this.state !== 'dead') m.root.position.y = this.airY;
   }
 
+  /** 剩幾條血（cfg.bars 條，每條 maxHp / bars；只有一條時永遠是 1） */
+  barsLeft(hp = this.hp) {
+    const n = this.cfg.bars || 1;
+    return Math.max(1, Math.ceil((hp / this.cfg.maxHp) * n - 1e-6));
+  }
+
   takeDamage(dmg, dir, knockback, game) {
     if (!this.engaged) this.engage(game);
+    const before = this.barsLeft();
     this.hp = Math.max(0, this.hp - dmg);
+    if (this.hp > 0 && this.barsLeft() < before) {
+      const left = this.barsLeft();
+      game.effects.banner(`${this.cfg.short}的血條剩 ${left} 條`, 'warn', 1.2);
+      game.camera.shake(0.45);
+    }
     this.hitFlash = 0.08;
     // 硬直條：僵直中不累積；集滿就倒地
     if (this.state !== 'stagger' && this.hp > 0) {
@@ -520,13 +532,14 @@ export class Boss {
       this.bar = document.createElement('div');
       this.bar.className = 'enemy-bar boss-head';
       this.bar.innerHTML =
-        `<div class="enemy-label">Lv${this.level} ${this.name}<span class="boss-tag"></span></div>` +
+        `<div class="enemy-label">Lv${this.level} ${this.name}<span class="boss-tag"></span><span class="bar-count"></span></div>` +
         '<div class="enemy-track"><div class="trail"></div><div class="fill"></div></div>' +
         '<div class="poise-row"><div class="poise-track"><div></div></div><span>硬直</span></div>';
       this.barFill = this.bar.querySelector('.fill');
       this.barTrail = this.bar.querySelector('.trail');
       this.barPoise = this.bar.querySelector('.poise-track div');
       this.barTag = this.bar.querySelector('.boss-tag');
+      this.barCount = this.bar.querySelector('.bar-count');
       game.effects.overlay.appendChild(this.bar);
     }
     const show = this.engaged && this.alive && game.state !== 'title';
@@ -537,7 +550,21 @@ export class Boss {
     }
     this.bar.style.display = 'block';
     this.bar.style.transform = `translate(${sp.x}px, ${sp.y}px) translate(-50%, -100%)`;
-    const pct = `${(this.hp / this.cfg.maxHp) * 100}%`;
+    // 多條血：只畫目前這一條，底色是下一條的顏色，右邊顯示 ×剩餘條數
+    const n = this.cfg.bars || 1;
+    const left = this.barsLeft();
+    const seg = this.cfg.maxHp / n;
+    const pct = `${((this.hp - (left - 1) * seg) / seg) * 100}%`;
+    if (this.barLayer !== left) {
+      this.barLayer = left;
+      this.bar.dataset.layer = n > 1 ? left : '';
+      this.barCount.textContent = n > 1 ? `×${left}` : '';
+      // 換到下一條：殘血直接從滿的開始
+      this.barTrail.style.transition = 'none';
+      this.barTrail.style.width = pct;
+      void this.barTrail.offsetWidth;
+      this.barTrail.style.transition = '';
+    }
     if (this.barFill.style.width !== pct) {
       this.barFill.style.width = pct;
       this.barTrail.style.width = pct; // CSS transition 讓殘血延遲退下

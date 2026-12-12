@@ -9,9 +9,9 @@ import { DAY_NIGHT } from '../../data/worldMap.js';
  */
 const KEYS = {
   night: { top: '#0a1430', horizon: '#1d2c4e', bottom: '#141e2c', fog: '#1a2440', cloud: '#38445f', sun: '#a9bcff', sunI: 0.45, hemiSky: '#5b6ea0', hemiGround: '#1f2b1c', hemiI: 0.6, stars: 1, ceil: '#3a3d4a', ceilA: 0.16 },
-  dawn: { top: '#3d5c9c', horizon: '#f2a676', bottom: '#8a7f6a', fog: '#cfa892', cloud: '#ffc7a6', sun: '#ffb47a', sunI: 1.3, hemiSky: '#c7bedc', hemiGround: '#6f6a4a', hemiI: 1.0, stars: 0.15, ceil: '#7d7478', ceilA: 0.18 },
-  day: { top: '#3a86d4', horizon: '#d9ecf2', bottom: '#d8e8c8', fog: '#d3e7ea', cloud: '#ffffff', sun: '#fff0d4', sunI: 2.2, hemiSky: '#d4ebff', hemiGround: '#6f8a4a', hemiI: 1.35, stars: 0, ceil: '#8f8f96', ceilA: 0.2 },
-  dusk: { top: '#2b3d78', horizon: '#ff8c55', bottom: '#7a5f4c', fog: '#d39c7e', cloud: '#ff9f82', sun: '#ff8a4a', sunI: 1.15, hemiSky: '#d6a6a4', hemiGround: '#5f5a3a', hemiI: 0.95, stars: 0.2, ceil: '#7a6466', ceilA: 0.18 },
+  dawn: { top: '#3d5c9c', horizon: '#f2a676', bottom: '#8a7f6a', fog: '#cfa892', cloud: '#ffc7a6', sun: '#ffb47a', sunI: 1.3, hemiSky: '#c7bedc', hemiGround: '#6f6a4a', hemiI: 1.0, stars: 0.15, ceil: '#b4aeb2', ceilA: 0.18 },
+  day: { top: '#3a86d4', horizon: '#d9ecf2', bottom: '#d8e8c8', fog: '#d3e7ea', cloud: '#ffffff', sun: '#fff0d4', sunI: 2.2, hemiSky: '#d4ebff', hemiGround: '#6f8a4a', hemiI: 1.35, stars: 0, ceil: '#c3c6ce', ceilA: 0.2 },
+  dusk: { top: '#2b3d78', horizon: '#ff8c55', bottom: '#7a5f4c', fog: '#d39c7e', cloud: '#ff9f82', sun: '#ff8a4a', sunI: 1.15, hemiSky: '#d6a6a4', hemiGround: '#5f5a3a', hemiI: 0.95, stars: 0.2, ceil: '#b0a2a4', ceilA: 0.18 },
 };
 // 一天的時間軸（0 = 午夜）：[時刻, 關鍵色]
 const TIMELINE = [

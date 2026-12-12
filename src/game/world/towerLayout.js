@@ -16,7 +16,9 @@ const segDist = (x, z, c) => {
  *   每條通道中間折一次。入口在外圈朝塔門（西南）那個節點，往上的樓梯在離入口最遠（走最多步）的節點。
  *
  *   floors[f]：{ id, floor, x, z（中心）, R, caps: [{ ax, az, bx, bz, hw }], nodes: [{ x, z, deg }], entry, exit }
- *   throne：塔頂王座之間 { id, x, z, r, entry, boss, exit }
+ *   最上層另有 gate：魔王之門 { x, z, ry }（死路底端多挖一間前廳，門在前廳盡頭，exit 是門前的傳送點）
+ *   throne：塔頂王座之間（長方形）{ id, x, z, hw 半寬, hl 半長, h 高, r（小地圖用）, entry, boss, exit,
+ *     gate（南牆魔王之門內側的傳送點）, throneZ（王座台中心）, spiral（王座後方螺旋階梯的中心）, up（階梯口傳送點） }
  *   door：塔外大門的位置（按 E 進塔），outside：出塔後站的位置
  */
 export function towerLayout() {
@@ -119,13 +121,39 @@ export function towerLayout() {
       deg.set(b, (deg.get(b) || 0) + 1);
     }
     const nodes = pts.map(([x, z], k) => ({ x, z, deg: deg.get(k) || 0, depth: depth.get(k) ?? 0 }));
-    floors.push({ id: `tower${f + 1}`, floor: f + 1, x: ox, z: oz, R, caps, nodes, entry: door, exit: pts[exitN] });
+    let exit = pts[exitN];
+    let gate = null;
+    if (f === TI.floors - 1) {
+      // 最上層：死路底端往前挖一間前廳，盡頭是魔王之門
+      const [qx, qz] = exit;
+      const c = caps.find((c) => Math.hypot(c.bx - qx, c.bz - qz) < 0.5 || Math.hypot(c.ax - qx, c.az - qz) < 0.5);
+      const [px, pz] = Math.hypot(c.bx - qx, c.bz - qz) < 0.5 ? [c.ax, c.az] : [c.bx, c.bz];
+      const ry = Math.atan2(qx - px, qz - pz);
+      const at = (d) => [qx + Math.sin(ry) * d, qz + Math.cos(ry) * d];
+      const [hx, hz] = at(6);
+      caps.push({ ax: qx, az: qz, bx: hx, bz: hz, hw: 6.5 });
+      const [gx, gz] = at(11.6);
+      gate = { x: gx, z: gz, ry, back: at(4) }; // back：從王座之間退出來時站的位置
+      exit = at(9.4);
+    }
+    floors.push({ id: `tower${f + 1}`, floor: f + 1, x: ox, z: oz, R, caps, nodes, entry: door, exit, gate });
   }
 
   const tx = TI.x + TI.floors * TI.gap;
   const tz = TI.z;
-  const r = TI.throneR;
-  const throne = { id: 'towerTop', x: tx, z: tz, r, entry: [tx, tz + r - 4], boss: [tx, tz - 6], exit: [tx, tz - r + 5] };
+  const hw = TI.throneW;
+  const hl = TI.throneL;
+  // 長方形大廳，南進北出：入口在南端（魔王之門內側），王座在北端
+  const throne = {
+    id: 'towerTop', x: tx, z: tz, hw, hl, h: TI.throneH, r: hl,
+    entry: [tx, tz + hl - 8],
+    gate: [tx, tz + hl - 3],
+    boss: [tx, tz - 8],
+    throneZ: tz - hl + 20,
+    spiral: [tx, tz - hl + 7],
+    up: [tx + 4.6, tz - hl + 12.4],
+    exit: [tx - 12, tz - hl + 13],
+  };
 
   // 塔外大門：和塔下小鎮的城門同一個方向
   const a = TOWER_GATE_ANGLE;
@@ -140,8 +168,14 @@ export function towerLayout() {
 export function towerAreaAt(x, z) {
   const L = towerLayout();
   for (const f of L.floors) if (Math.hypot(x - f.x, z - f.z) < f.R + 6) return f.id;
-  if (Math.hypot(x - L.throne.x, z - L.throne.z) < L.throne.r + 4) return L.throne.id;
+  if (inThrone(x, z, 4)) return L.throne.id;
   return null;
+}
+
+/** (x, z) 在不在王座之間（長方形）裡，pad 往外放寬 */
+export function inThrone(x, z, pad = 0) {
+  const T = towerLayout().throne;
+  return Math.abs(x - T.x) < T.hw + pad && Math.abs(z - T.z) < T.hl + pad;
 }
 
 /** 這一層裡 (x, z) 離最近通道邊緣多遠（負值 = 在通道裡），回傳 { d, cap } */

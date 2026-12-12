@@ -69,20 +69,38 @@ function buildMineTown(scene, obstacles) {
   // 開口：西南（往隧道）與東北（往高地）
   const gates = [Math.atan2(-1, 1), Math.atan2(1, -1)];
   const isGate = (a, half) => gates.some((g) => Math.abs(Math.atan2(Math.sin(a - g), Math.cos(a - g))) < half / mineRadius(g));
-  // 木樁：沿不規則外形每 1.05 公尺一根
-  const N = 520;
-  let prev = null;
+  // 木樁：沿不規則外形，依實際弧長每 0.85 公尺一根（直徑 1 公尺，彼此重疊，不會有縫），後面再釘兩道橫木
+  const N = 4000;
+  let prev = at(0, mineRadius(0));
+  let walked = 0.85;
+  let last = null;
   for (let i = 0; i <= N; i++) {
     const a = (i / N) * Math.PI * 2;
     const p = at(a, mineRadius(a));
-    if (prev && Math.hypot(p[0] - prev[0], p[1] - prev[1]) < 1.05 && i < N) continue;
-    if (!isGate(a, 6)) {
-      const F = kit.frame(p[0], p[1], a);
-      const h = 3.4 + rand() * 1;
-      kit.cyl(M.log, 0.5, h, F, 0, 0, 0, 6);
-      kit.cone(M.logDark, 0.5, 0.7, F, 0, h, 0, 6, false);
-    }
+    walked += Math.hypot(p[0] - prev[0], p[1] - prev[1]);
     prev = p;
+    if (walked < 0.85) continue;
+    walked = 0;
+    if (isGate(a, 6)) {
+      last = null;
+      continue;
+    }
+    const F = kit.frame(p[0], p[1], a);
+    const h = 3.4 + rand() * 1;
+    kit.cyl(M.log, 0.5, h, F, 0, 0, 0, 7);
+    kit.cone(M.logDark, 0.5, 0.7, F, 0, h, 0, 7, false);
+    if (last) {
+      // 橫木：釘在木樁內側
+      const dx = p[0] - last[0];
+      const dz = p[1] - last[1];
+      const len = Math.hypot(dx, dz);
+      const nx = cx - (p[0] + last[0]) / 2;
+      const nz = cz - (p[1] + last[1]) / 2;
+      const nl = Math.hypot(nx, nz) || 1;
+      const R = kit.frame((p[0] + last[0]) / 2 + (nx / nl) * 0.45, (p[1] + last[1]) / 2 + (nz / nl) * 0.45, Math.atan2(dx, dz));
+      for (const y of [0.9, 2.5]) kit.box(M.logDark, 0.28, 0.32, len + 0.3, R, 0, y, 0, 0, 0, 0, false);
+    }
+    last = p;
   }
   for (let i = 0; i < 120; i++) {
     const a0 = (i / 120) * Math.PI * 2;
@@ -300,16 +318,19 @@ function buildTowerTown(scene, obstacles, gateA) {
 }
 
 /**
- * 迷宮高塔：直徑和起始之鎮一樣大的白色石塔，一路往上接進第二層的底部（SKY_CEILING）。
- * 霧很淡（整張地圖都看得到）；外牆有扶壁、環帶、一排排小窗，頂端往外張開接住岩盤。
+ * 迷宮高塔：直徑和起始之鎮一樣大的灰藍黑色石塔，一路往上接進第二層的底部（SKY_CEILING）。
+ * 霧很淡（整張地圖都看得到）；外牆是單一顏色、沒有窗也沒有條紋，頂端往外張開接住岩盤。
  */
 function buildBigTower(scene, obstacles, gateA) {
   const towerKit = new Kit({ outline: 0 });
-  const white = farFog(toon('#e9e4f2'), 0.06);
-  const band = farFog(toon('#b7c6e6'), 0.06);
-  const dark = farFog(toon('#3a3550'), 0.06);
-  const rockTop = farFog(toon('#8a8a92', { flatShading: true }), 0.05);
-  const rockDeep = farFog(toon('#686a74', { flatShading: true }), 0.05);
+  const white = farFog(toon('#4a5162'), 0.06); // 塔身：單一的灰藍黑色
+  const dark = farFog(toon('#0c0f18'), 0.06); // 門洞
+  // 塔頂接岩盤的部分：和天頂一樣是很淡的半透明灰，看得到後面的天空
+  const rockTop = farFog(toon('#d3d5dc', { flatShading: true }), 0.05);
+  const rockDeep = farFog(toon('#dfe1e6', { flatShading: true }), 0.05);
+  rockDeep.transparent = true;
+  rockDeep.opacity = 0.35;
+  rockDeep.depthWrite = false;
   const H = TOWER.height;
   const R = TOWER.radius;
   const F = towerKit.frame(TOWER.x, TOWER.z);
@@ -333,20 +354,9 @@ function buildBigTower(scene, obstacles, gateA) {
     m.rotation.x = Math.PI;
     scene.add(m);
   }
-  // 環帶
-  for (let y = 12; y < H - 80; y += 46) towerKit.cyl(band, R + 1.2, 3, F, 0, y, 0, 72, false);
-  // 扶壁（直條）與小窗
-  for (let k = 0; k < 36; k++) {
-    const a = (k / 36) * Math.PI * 2;
-    const B = towerKit.frame(TOWER.x + Math.sin(a) * (R + 0.8), TOWER.z + Math.cos(a) * (R + 0.8), a);
-    if (Math.abs(Math.atan2(Math.sin(a - gateA), Math.cos(a - gateA))) > 0.06) towerKit.box(white, 5, H - 70, 3, B, 0, 0, 0, 0, 0, 0, false);
-    for (let y = 40 + (k % 2) * 23; y < H - 90; y += 46) towerKit.box(dark, 2.2, 5, 0.6, towerKit.frame(TOWER.x + Math.sin(a + 0.087) * (R + 0.4), TOWER.z + Math.cos(a + 0.087) * (R + 0.4), a), 0, y, 0, 0, 0, 0, false);
-  }
-  // 入口（朝塔下小鎮的城門）
+  // 入口（朝塔下小鎮的城門）：只有一個門洞，塔身沒有任何條紋或格子
   const D = towerKit.frame(TOWER.x + Math.sin(gateA) * (R - 0.4), TOWER.z + Math.cos(gateA) * (R - 0.4), gateA);
   towerKit.box(dark, 10, 14, 1.6, D, 0, 0, 0, 0, 0, 0, false);
-  towerKit.box(band, 14, 1.6, 2.4, D, 0, 14, 0, 0, 0, 0, false);
-  for (const s of [-1, 1]) towerKit.box(band, 2, 16, 2.4, D, s * 6.5, 0, 0, 0, 0, 0, false);
   towerKit.build(scene, { cast: false });
   obstacles.push({ x: TOWER.x, z: TOWER.z, r: R, map: 'bigtower' });
 }

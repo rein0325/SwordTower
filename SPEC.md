@@ -231,7 +231,7 @@ model、data ──不依賴──▶ 任何其他模組
 | 耐力 | `entities/Player.js` › `update()` 開頭（含料理加成）、`useStamina()` | `PLAYER.staminaRegen / staminaRegenDelay` |
 | 回復藥水（快捷欄 Q 的預設內容：`char.quickItem` 為 null） | `entities/Player.js` › `update()` 的 `KeyQ` → `potion` 狀態 | `PLAYER.potion` |
 | 打擊停頓、慢動作 | 由 `CombatSystem` 設定 `game.hitstop / slowmo`；`Game.js` › `update()` 套用 | — |
-| 碰撞與推擠 | `systems/CollisionSystem.js`（空間格子；圓形與線段障礙；`constraints` 護城河與山脈；`blocksView` 鏡頭視線：有 `h` 用 `h`，沒有就依 `map` 種類查 `VIEW_H` 的高度，房子、城牆、教堂、塔、木屋、攤販都會擋鏡頭；沒種類也沒高度的不擋） | 地圖半徑 `data/worldMap.js` › `MAP_RADIUS` |
+| 碰撞與推擠 | `systems/CollisionSystem.js`（空間格子；圓形與線段障礙，線段帶 `box: true`（`kit.js` › `rectCollider` 產生）時用直角方框、否則是兩端圓頭的膠囊，距離都由 `segDistance()` 算；塔內岩壁不是障礙物，鏡頭用 `towerCapDist` 判斷；`constraints` 護城河與山脈；`blocksView` 鏡頭視線：有 `h` 用 `h`，沒有就依 `map` 種類查 `VIEW_H` 的高度，房子、城牆、教堂、塔、木屋、攤販都會擋鏡頭；沒種類也沒高度的不擋） | 地圖半徑 `data/worldMap.js` › `MAP_RADIUS` |
 
 ### 4.2 敵人
 
@@ -325,7 +325,12 @@ model、data ──不依賴──▶ 任何其他模組
 | 高塔內部 | `world/towerLayout.js`（版面）、`world/towerInterior.js`（建模）、`systems/TowerSystem.js`（進出、樓梯） |
 | 遠景不被霧吃掉（山、高塔） | `world/materials.js` › `farFog(mat, k)` |
 | 天空、霧、第二層底部 | `world/sky.js` › `buildSky()`、`buildCeiling()`；日夜 `systems/DayNightSystem.js`（週期 `DAY_NIGHT.period` 秒，清晨／白天／黃昏／夜晚四組顏色依 `TIMELINE` 內插，同時改天空、霧、太陽光） |
-| 長椅、城門警衛 | `systems/TownLifeSystem.js`（`seats`、`guards`、`sit()`）、`world/benches.js`、`entities/Guard.js` |
+| 長椅、城門警衛 | `systems/TownLifeSystem.js`（`seats`、`guards`、`sit()`）、`world/benches.js`、`entities/Guard.js`（`STYLES`：start 銀甲長槍藍盾、tower 深藍鋼甲白罩袍長戟、mine 皮甲安全帽長柄錘木盾；同鎮依 seed 換頭盔、髮型、髮色） |
+| 塔內樓梯 | 往上：每層 `exit`（離入口最遠的死路）有 6 階石階＋石拱門＋兩個火盆（`towerInterior.js` › `stairs`）；除錯版 `TowerSystem.setDebugGlow(true)` 加穿牆金色光柱 |
+| 塔的色調 | 外觀（`smallTowns.js` › `buildBigTower`）是單一灰藍黑色、沒有窗也沒有條紋格子；內部（`towerInterior.js` › `M`）是藍黑色調；塔內火把是冷藍火，魔王之門與王座用紅光；塔內變暗程度在 `ZoneSystem`（0.35） |
+| 魔王之門 | 三樓的出口：`towerLayout.js` 在死路底端多挖一間前廳（`floors[2].gate`），`towerInterior.js` › `bossGate` 建門（黑鐵門柱、紅符文、有角紋章），靠近按 E 跳確認對話框「確定要進入 Boss 房間嗎？」才進王座之間；王座之間南牆也有同一座門的內側（`throneBack`），按 E 確認後退回三樓門前（`gate.back`）。有 `confirm` 的傳送點都由 `TowerSystem.use` 先開對話框 |
+| 王座之間 | 長方形大廳（`TOWER_INSIDE.throneW / throneL / throneH` 半寬、半長、高；`inThrone(x, z)` 判斷在不在裡面），兩排高柱、彩繪玻璃天花板（`GLASS` 顏色、`pick` 花紋）、大理石地板（`marbleTexture`）＋中間紅毯、北牆玫瑰窗、王座（`towerInterior.js` › `buildThroneHall`）。王座後方是往第二層的螺旋階梯（`spiralStairs`，傳送點 `throneUp` → `TowerSystem.climbToSecond`：打倒領主前被封印，之後顯示第二層尚未開放） |
+| BOSS 多條血 | `cfg.bars`（鏽牙領主 3 條，每條 `maxHp / bars`）；`Boss.barsLeft()`，打掉一條有橫幅與震動；頭頂血條只畫目前那條、底色是下一條、旁邊 ×N（CSS `.boss-head[data-layer]`）。領主最後一條血才暴怒（`phase2.hpRatio: 1/3`） |
 | 地面顏色（區域色、土路、城鎮石板、迷宮、池塘） | `world/terrain.js` › `TERRAIN_GLSL`（`groundCol`、`roadMask`、`arenaMask`、`mountMask`） |
 | 草地（固定數量、跟著玩家環繞；塔內隱藏） | `world/terrain.js` › `buildGrass()`；每幀 `Game.frame()` 呼叫 `world.grass.update()` |
 | 區域名稱、隧道／塔內變暗 | `systems/ZoneSystem.js` |

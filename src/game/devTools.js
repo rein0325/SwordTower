@@ -1,4 +1,5 @@
 import { START_TOWN } from '../data/worldMap.js';
+import { segDistance } from './systems/CollisionSystem.js';
 
 /**
  * 開發模式測試工具：window.__dev（只在 dev server 掛上，正式版不會有）。
@@ -96,12 +97,7 @@ export function installDevTools(game) {
           if (o.map === 'wall') continue;
           let d;
           if (o.ax === undefined) d = Math.hypot(x - o.x, z - o.z) - o.r;
-          else {
-            const ex = o.bx - o.ax;
-            const ez = o.bz - o.az;
-            const t = Math.max(0, Math.min(1, ((x - o.ax) * ex + (z - o.az) * ez) / (ex * ex + ez * ez || 1)));
-            d = Math.hypot(x - o.ax - ex * t, z - o.az - ez * t) - o.r;
-          }
+          else d = segDistance(o, x, z)[0];
           if (d < best) {
             best = d;
             kind = o.map || '?';

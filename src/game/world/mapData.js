@@ -2,7 +2,7 @@ import { MAP_RADIUS, START_TOWN, MINE_TOWN, TOWER_TOWN, TOWER, BOSS_PLAZA, MOUNT
 import { ROAD_SEGS, TUNNEL_CAPS, inTunnel, inMountain, vnoise } from './layout.js';
 import { placements } from './placements.js';
 import { streetDist } from './startStreets.js';
-import { towerLayout, towerCapDist } from './towerLayout.js';
+import { towerLayout, towerCapDist, inThrone } from './towerLayout.js';
 import { SAFE_ZONES } from '../../data/worldMap.js';
 
 // 小地圖底色（RGB 0–255）
@@ -47,7 +47,7 @@ function groundColor(x, z) {
       if (Math.hypot(x - f.x, z - f.z) > f.R + 1) continue;
       return towerCapDist(f, x, z).d < 0 ? C.floor : C.tunnel; // 岩洞通道是地板，其他是岩壁
     }
-    if (Math.hypot(x - L.throne.x, z - L.throne.z) < L.throne.r) return C.floor;
+    if (inThrone(x, z)) return C.floor;
     return C.void;
   }
   if (x * x + z * z > MAP_RADIUS * MAP_RADIUS) return C.rock;
@@ -119,7 +119,7 @@ export function buildMapData(obstacles = []) {
     areas: [
       ...SAFE_ZONES.map((z) => ({ id: z.id, name: z.name, x: z.x, z: z.z, r: z.radius + 8, mask: z.radius })),
       ...T.floors.map((f) => ({ id: f.id, x: f.x, z: f.z, r: f.R * 1.06, mask: f.R + 1 })),
-      { id: T.throne.id, x: T.throne.x, z: T.throne.z, r: T.throne.r * 1.12, mask: T.throne.r + 1 },
+      { id: T.throne.id, x: T.throne.x, z: T.throne.z, r: T.throne.hl * 1.12, mask: Math.hypot(T.throne.hw, T.throne.hl) + 1 },
     ],
     labels: Object.entries(ZONES).map(([id, z]) => ({ id, name: z.name })),
   };

@@ -36,7 +36,7 @@ export class ZoneSystem {
       g.events.emit('zoneChanged', z);
     }
     // 隧道裡變暗（進出時慢慢過渡）
-    const want = z === 'tunnel' && inTunnel(p.x, p.z, 2) ? 1 : z.startsWith('tower') && z !== 'tower' ? 0.55 : 0;
+    const want = z === 'tunnel' && inTunnel(p.x, p.z, 2) ? 1 : z.startsWith('tower') && z !== 'tower' ? 0.35 : 0;
     this.dark += (want - this.dark) * Math.min(1, dt * 2.5);
     const base = g.dayNight?.base || this.base; // 日夜交替的亮度（DayNightSystem）
     g.world.hemi.intensity = base.hemi * (1 - 0.72 * this.dark);

@@ -14,7 +14,8 @@ export class TownLifeSystem {
     this.game = game;
     this.seats = SEATS.map((s) => ({ ...s, pos: { x: s.x, z: s.z } }));
     this.guards = [];
-    const add = (x, z, facing) => this.guards.push(new Guard(game.scene, x, z, facing, this.guards.length));
+    let town = 'start'; // 警衛風格依城鎮（Guard.js › STYLES）
+    const add = (x, z, facing) => this.guards.push(new Guard(game.scene, x, z, facing, this.guards.length, town));
     // 起始之鎮：城門內側兩邊，面朝城外
     for (const g of TOWN_GATES) {
       const a = Math.atan2(g.dir[0], g.dir[1]);
@@ -25,12 +26,14 @@ export class TownLifeSystem {
       }
     }
     // 塔下小鎮：城門內側
+    town = 'tower';
     {
       const a = TOWER_GATE_ANGLE;
       const r = TOWER_TOWN.radius - 5;
       for (const s of [-1, 1]) add(TOWER_TOWN.x + Math.sin(a) * r + Math.cos(a) * s * 5, TOWER_TOWN.z + Math.cos(a) * r - Math.sin(a) * s * 5, a);
     }
     // 礦工小鎮：兩個入口各一名
+    town = 'mine';
     for (const a of [Math.atan2(-1, 1), Math.atan2(1, -1)]) {
       const r = mineRadius(a) - 4;
       add(MINE_TOWN.x + Math.sin(a) * r + Math.cos(a) * 5, MINE_TOWN.z + Math.cos(a) * r - Math.sin(a) * 5, a);

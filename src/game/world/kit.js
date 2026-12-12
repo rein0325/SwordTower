@@ -150,14 +150,14 @@ export function local(frame, x, z) {
   return [v.x, v.z];
 }
 
-/** 一個矩形（局部座標中心 (x, z)、寬 w、深 d）變成一條碰撞線段（沿長邊，半徑 = 短邊一半） */
+/** 一個矩形（局部座標中心 (x, z)、寬 w、深 d）變成一條碰撞線段（沿長邊，半徑 = 短邊一半；box: true 讓碰撞用直角方框，轉角不會被切掉） */
 export function rectCollider(frame, x, z, w, d, h) {
   if (w >= d) {
     const [ax, az] = local(frame, x - w / 2 + d / 2, z);
     const [bx, bz] = local(frame, x + w / 2 - d / 2, z);
-    return { ax, az, bx, bz, r: d / 2, h };
+    return { ax, az, bx, bz, r: d / 2, h, box: true };
   }
   const [ax, az] = local(frame, x, z - d / 2 + w / 2);
   const [bx, bz] = local(frame, x, z + d / 2 - w / 2);
-  return { ax, az, bx, bz, r: w / 2, h };
+  return { ax, az, bx, bz, r: w / 2, h, box: true };
 }

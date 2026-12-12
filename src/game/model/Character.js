@@ -11,6 +11,7 @@ export class Character {
   }
 
   reset() {
+    this.name = '';
     this.level = 1;
     this.exp = 0;
     this.points = 0;
@@ -160,13 +161,14 @@ export class Character {
   }
 
   serialize() {
-    const { level, exp, points, attrs, equipment, inventory, materials, potionsMax, consumables, quickItem, skills, flags } = this;
-    return { level, exp, points, attrs, equipment, inventory, materials, potionsMax, consumables, quickItem, skills, flags };
+    const { name, level, exp, points, attrs, equipment, inventory, materials, potionsMax, consumables, quickItem, skills, flags } = this;
+    return { name, level, exp, points, attrs, equipment, inventory, materials, potionsMax, consumables, quickItem, skills, flags };
   }
 
   load(d) {
     this.reset();
     if (!d) return;
+    this.name = d.name ?? '';
     this.level = d.level ?? 1;
     this.exp = d.exp ?? 0;
     this.points = d.points ?? 0;

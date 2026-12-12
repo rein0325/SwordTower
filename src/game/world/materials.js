@@ -66,6 +66,24 @@ export function setOutlineColor(root, color = '#1c1620') {
   });
 }
 
+/**
+ * 讓材質的霧變淡：距離乘上 k 再算霧（k < 1 = 更遠才被霧蓋住）。
+ * 給遠山、高塔用，整張大地圖從很遠就看得到地標。
+ */
+export function farFog(mat, k) {
+  mat.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace(
+      '#include <fog_fragment>',
+      `#ifdef USE_FOG
+        float fogFactor = smoothstep(fogNear, fogFar, vFogDepth * ${k.toFixed(3)});
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);
+      #endif`
+    );
+  };
+  mat.customProgramCacheKey = () => `farFog${k}`;
+  return mat;
+}
+
 export function mesh(geo, mat, { cast = true, receive = false } = {}) {
   const m = new THREE.Mesh(geo, mat);
   m.castShadow = cast;

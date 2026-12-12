@@ -1,7 +1,9 @@
 import { useEffect } from 'react';
 import Menu, { Dialog } from './Menu.jsx';
 import CraftPanel from './CraftPanel.jsx';
+import WorldMap from './WorldMap.jsx';
 import Minimap from './Minimap.jsx';
+import BootSequence from './BootSequence.jsx';
 
 const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
@@ -19,15 +21,16 @@ function Bar({ value, max, className, label, trail = false }) {
 
 const CONTROLS = [
   ['WASD', '移動'],
-  ['Shift', '跑步'],
+  ['Shift', '衝刺（按住持續奔跑）'],
   ['滑鼠', '轉動視角'],
   ['V', '切換第一／第三人稱'],
   ['左鍵', '攻擊（連按三段連擊）'],
   ['右鍵（按住）', '格檔'],
-  ['空白鍵', '閃避翻滾'],
+  ['空白鍵', '跳躍'],
   ['R T F G', '主動技能（R：旋風斬）'],
   ['Q', '快捷欄（預設回復藥水）'],
-  ['E', '互動：對話、採集、挖礦、釣魚、製作'],
+  ['E', '互動：對話、採集、挖礦、釣魚、製作、傳送石'],
+  ['M', '大地圖'],
   ['Tab', '角色 / 背包 / 熟練度 / 任務'],
   ['Esc', '暫停'],
 ];
@@ -49,14 +52,14 @@ function TitleScreen({ hud, g }) {
   return (
     <div className="screen title-screen">
       <div className="title-card">
-        <div className="title-kicker">原型 v0.4 · 第一層 試煉之野</div>
+        <div className="title-kicker">原型 v0.5 · 第一層 試煉之地</div>
         <h1>PROJECT: TOWER</h1>
         <p className="title-desc">
-          從營地出發，接受任務、狩獵怪物、收集裝備並提升等級，最後擊敗盤踞在石柱廣場的<b>苔岩守衛</b>。
+          從西南的起始之鎮出發，穿過森林與平原、打倒守在礦坑前的<b>苔岩守衛</b>，越過山脈登上東北的迷宮高塔，擊敗塔頂的<b>鏽牙領主</b>。
           <br />
-          守衛的<span className="red">眼睛閃紅光</span>時按下右鍵，就能<b>完美格檔</b>。
+          怪物的<span className="red">眼睛閃紅光</span>時按下右鍵，就能<b>完美格檔</b>。
           <br />
-          在野外採集、挖礦、釣魚，回營地<b>鍛造裝備</b>、烹飪料理、調製藥劑。
+          在野外採集、挖礦、釣魚，回城鎮<b>鍛造裝備</b>、烹飪料理、調製藥劑。
         </p>
         <Controls />
         {hud.hasSave && (
@@ -137,6 +140,8 @@ export default function Hud({ hud, game }) {
         game.current.resume();
       } else if ((s === 'dialog' || s === 'craft') && e.code === 'Escape') {
         game.current.resume();
+      } else if (s === 'map' && ['Escape', 'KeyM'].includes(e.code)) {
+        game.current.resume();
       }
     };
     window.addEventListener('keydown', onKey);
@@ -144,6 +149,7 @@ export default function Hud({ hud, game }) {
   }, [game]);
 
   if (hud.state === 'title') return <TitleScreen hud={hud} g={g} />;
+  if (hud.state === 'boot') return <BootSequence boot={hud.boot} g={g} />;
 
   const skillPct = hud.skillCd > 0 ? hud.skillCd / hud.skillCdMax : 0;
   const inGame = hud.state === 'playing' || hud.state === 'ending';
@@ -153,7 +159,7 @@ export default function Hud({ hud, game }) {
       <div className="hud">
         <div className="hud-player">
           <div className="hud-name">
-            <span className="lv">Lv {hud.level}</span> 劍士
+            <span className="lv">Lv {hud.level}</span> {hud.playerName || '劍士'}
             {hud.points > 0 && <span className="points-hint">屬性點 {hud.points}（Tab）</span>}
           </div>
           <Bar value={hud.hp} max={hud.maxHp} className="hp" trail label={`${Math.ceil(hud.hp)} / ${Math.round(hud.maxHp)}`} />
@@ -208,6 +214,7 @@ export default function Hud({ hud, game }) {
 
       {hud.state === 'menu' && hud.menu && <Menu hud={hud} game={g()} />}
       {hud.state === 'dialog' && <Dialog hud={hud} game={g()} />}
+      {hud.state === 'map' && <WorldMap map={hud.map} onClose={() => g()?.resume()} />}
       {hud.state === 'craft' && hud.craft && <CraftPanel craft={hud.craft} game={g()} />}
 
       {hud.state === 'paused' && (
@@ -227,7 +234,7 @@ export default function Hud({ hud, game }) {
         <div className="screen dim-red">
           <div className="title-card small">
             <h2>你倒下了</h2>
-            <p>等級、裝備與任務進度都會保留。提示：守衛眼睛閃紅光後立刻按右鍵就能完美格檔；雙手高舉的重擊無法普通格檔，請閃避或完美格檔。</p>
+            <p>等級、裝備與任務進度都會保留。提示：守衛眼睛閃紅光後立刻按右鍵就能完美格檔；雙手高舉的重擊無法普通格檔，請按 Shift 衝刺閃開或完美格檔。</p>
             <button className="btn-primary" onClick={() => g()?.respawn()}>
               在營地重生
             </button>
@@ -238,7 +245,7 @@ export default function Hud({ hud, game }) {
       {hud.state === 'victory' && (
         <div className="screen dim-gold">
           <div className="title-card small">
-            <h2>樓層守衛 擊破！</h2>
+            <h2>第一層 攻略完成！</h2>
             <div className="stats">
               <div>
                 遊玩時間 <b>{fmtTime(hud.playTime)}</b>
@@ -250,7 +257,7 @@ export default function Hud({ hud, game }) {
                 擊倒怪物 <b>{hud.kills}</b> 隻
               </div>
             </div>
-            <p>守衛留下了一把發著綠光的劍，別忘了撿起來。之後再回營地向嚮導艾琳回報吧。</p>
+            <p>鏽牙領主倒下了，王座前留下了牠的大刀「鏽牙」。通往第二層的階梯已經開啟，王座前的光圈可以回到塔下小鎮。</p>
             <button className="btn-primary" onClick={() => g()?.resume()}>
               繼續探索
             </button>

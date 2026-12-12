@@ -4,7 +4,7 @@ import { toon, mesh, addOutline } from '../world/materials.js';
 import { buildWeapon, disposeWeapon } from './weaponModel.js';
 import { WEAPON_BASE_LOOKS } from '../../data/weaponLooks.js';
 
-export const BODY_PIVOT = 0.9; // 翻滾時的旋轉中心高度
+export const BODY_PIVOT = 0.9; // 身體旋轉中心高度
 
 /** 圓角方塊（積木風的基本零件） */
 export function rbox(w, h, d, r = 0.03) {

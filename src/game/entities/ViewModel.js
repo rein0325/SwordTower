@@ -277,8 +277,10 @@ export class ViewModel {
         }
         break;
       }
-      case 'dodge':
-        out.rp = v3(0.4, -0.6, -0.4);
+      case 'dash':
+        // 衝刺：劍往下收到腰側
+        out.rp = v3(0.45, -0.7, -0.35);
+        out.rr = v3(0.5, 0.2, -0.2);
         out.rate = 20;
         break;
       case 'hurt':

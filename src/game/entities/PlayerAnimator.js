@@ -113,11 +113,14 @@ export function animatePlayer(p, dt) {
       trailOn = t > 0.05 && t < PLAYER.skill.duration - 0.08;
       break;
     }
-    case 'dodge': {
-      const k = Math.min(1, t / PLAYER.dodge.duration);
-      bodyRX = ease(k) * Math.PI * 2;
-      bodyY = m.bodyPivot - Math.sin(k * Math.PI) * 0.35;
-      legSwing = 0;
+    case 'dash': {
+      // 衝刺：身體前傾、劍往後收、大跨步
+      const k = Math.min(1, t / PLAYER.dash.duration);
+      target = { x: 0.5, y: -0.3, z: 0.25, sx: -0.6, sz: 0 };
+      rate = 30;
+      bodyRX = 0.45 * Math.sin(Math.min(1, k * 1.6) * Math.PI * 0.5);
+      bodyY -= 0.08;
+      leftArmX = 0.7;
       break;
     }
     case 'block':
@@ -149,17 +152,25 @@ export function animatePlayer(p, dt) {
   sword.rotation.x = lerp(sword.rotation.x, target.sx, rate * dt);
   sword.rotation.z = lerp(sword.rotation.z, target.sz, rate * dt);
 
-  const fastBody = p.state === 'dodge' || p.state === 'skill';
+  // 空中：雙腿一前一後縮起
+  if (!p.onGround && p.state !== 'dead') {
+    legSwing = 0.6;
+    if (p.state === 'idle' || p.state === 'move') leftArmX = -0.5;
+  }
+  const airborne = !p.onGround && p.state !== 'dead';
+  const fastBody = p.state === 'skill';
   if (!fastBody) {
-    // 翻滾或旋風斬結束時身體可能轉了整圈，換算回 -π~π，避免反向轉回去
+    // 旋風斬結束時身體可能轉了整圈，換算回 -π~π，避免反向轉回去
     m.body.rotation.x = wrapAngle(m.body.rotation.x);
     m.body.rotation.y = wrapAngle(m.body.rotation.y);
   }
   m.body.rotation.x = fastBody ? bodyRX : lerp(m.body.rotation.x, bodyRX, 15 * dt);
   m.body.rotation.y = fastBody ? bodyRY : lerp(m.body.rotation.y, bodyRY, 20 * dt);
   m.body.position.y = lerp(m.body.position.y, bodyY, 20 * dt);
-  m.legs[0].rotation.x = lerp(m.legs[0].rotation.x, moving ? legSwing : -legSwing * 0.5, 20 * dt);
-  m.legs[1].rotation.x = lerp(m.legs[1].rotation.x, moving ? -legSwing : legSwing * 0.5, 20 * dt);
+  const stride = (moving && !airborne) || p.state === 'dash';
+  if (p.state === 'dash') legSwing = Math.sin(t * 30) * 0.9;
+  m.legs[0].rotation.x = lerp(m.legs[0].rotation.x, stride ? legSwing : airborne ? -legSwing : -legSwing * 0.5, 20 * dt);
+  m.legs[1].rotation.x = lerp(m.legs[1].rotation.x, stride ? -legSwing : airborne ? legSwing * 0.8 : legSwing * 0.5, 20 * dt);
   m.leftArm.rotation.x = lerp(m.leftArm.rotation.x, leftArmX, 12 * dt);
   m.leftArm.rotation.z = 0.15;
 

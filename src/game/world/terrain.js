@@ -1,75 +1,120 @@
 import * as THREE from 'three';
-import { WORLD } from '../../data/config.js';
+import { START_TOWN, MINE_TOWN, TOWER_TOWN, MAZE, BOSS_PLAZA, MOUNTAIN, PONDS } from '../../data/worldMap.js';
+import { ROAD_SEGS } from './layout.js';
 
 /**
  * 地面與草地。
- * 地面和草用同一套 GLSL 配色函式（依世界座標的雜訊混出深淺草色、乾草、土路、廣場石板），
+ * 地面和草用同一套 GLSL 配色函式（依世界座標與區域混出草色、土路、城鎮石板街、山岩、迷宮廢墟石板），
  * 所以草會自然融進地面，土路邊緣也是不規則的。
- * 不長草的地方（土路、營地、BOSS 廣場、池塘）由 bareMask 決定，JS 版 isBare 給擺放花朵用。
+ * 不長草的地方由 bareMask 決定；JS 版的判斷在 world/layout.js（isBuiltUp）。
  */
 
-const [CAMP_X, , CAMP_Z] = WORLD.camp;
-const [ARENA_X, , ARENA_Z] = WORLD.bossSpawn;
-const POND = WORLD.gatherNodes.find(([t]) => t === 'pond')?.[1] || [999, 0, 999];
-const v = (n) => n.toFixed(2);
+const f = (n) => n.toFixed(2);
+const vec2 = (x, z) => `vec2(${f(x)}, ${f(z)})`;
+const NR = ROAD_SEGS.length;
+const NP = PONDS.length;
 
 export const TERRAIN_GLSL = /* glsl */ `
+const int NR = ${NR};
+const vec4 RS[NR] = vec4[NR](${ROAD_SEGS.map((r) => `vec4(${f(r.ax)}, ${f(r.az)}, ${f(r.bx)}, ${f(r.bz)})`).join(', ')});
+const float RW[NR] = float[NR](${ROAD_SEGS.map((r) => f(r.w)).join(', ')});
+const int NP = ${NP};
+const vec3 PONDS[NP] = vec3[NP](${PONDS.map((p) => `vec3(${f(p.x)}, ${f(p.z)}, ${f(p.r)})`).join(', ')});
+const vec2 ST = ${vec2(START_TOWN.x, START_TOWN.z)};
+const vec2 MT = ${vec2(MINE_TOWN.x, MINE_TOWN.z)};
+const vec2 TT = ${vec2(TOWER_TOWN.x, TOWER_TOWN.z)};
+const vec2 BP = ${vec2(BOSS_PLAZA.x, BOSS_PLAZA.z)};
+
 float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
   return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }
 float fbm(vec2 p){ float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++){ s += a*vn(p); p *= 2.03; a *= 0.5; } return s; }
+vec2 toAxis(vec2 w){ return vec2(w.x - w.y, w.x + w.y) * 0.70710678; }
+float segD(vec2 p, vec2 a, vec2 b){ vec2 e = b - a; float t = clamp(dot(p - a, e) / dot(e, e), 0.0, 1.0); return length(p - a - e*t); }
+
+// 區域權重：西北森林（暗綠）、東北高地（偏黃的乾草）
+float forestW(vec2 w){ vec2 a = toAxis(w); return smoothstep(25.0, -25.0, a.y + (fbm(w*0.006) - 0.5)*160.0) * (1.0 - smoothstep(120.0, 150.0, a.x)); }
+float highW(vec2 w){ return smoothstep(${f(MOUNTAIN.u1 - 10)}, ${f(MOUNTAIN.u1 + 60)}, toAxis(w).x); }
 
 vec3 grassCol(vec2 w){
   float n = fbm(w*0.07);
   vec3 g = mix(vec3(0.06, 0.19, 0.03), vec3(0.20, 0.42, 0.07), n);
   g = mix(g, vec3(0.38, 0.40, 0.10), smoothstep(0.55, 0.8, fbm(w*0.025 + 3.0))*0.55); // 偏黃的乾草區
+  g = mix(g, g*vec3(0.62, 0.8, 0.62), forestW(w));
+  g = mix(g, g*vec3(1.12, 0.98, 0.72) + vec3(0.04, 0.03, 0.0), highW(w)*0.85);
   return g * (0.88 + 0.24*fbm(w*0.6 + 7.0));
 }
-// 土路與營地：0 = 草地，1 = 泥土
-float pathMask(vec2 w){
-  float d = abs(w.x + sin(w.y*0.15)*0.4);
-  float edge = 2.0 + (vn(w*1.3) - 0.5)*0.9;
-  float m = 1.0 - smoothstep(edge - 0.6, edge + 0.25, d);
-  m *= smoothstep(-18.0, -15.0, w.y) * (1.0 - smoothstep(${v(CAMP_Z - 1)}, ${v(CAMP_Z + 2)}, w.y));
-  float camp = 1.0 - smoothstep(7.0, 9.5 + (vn(w*1.1) - 0.5)*1.5, length(w - vec2(${v(CAMP_X)}, ${v(CAMP_Z)})));
-  return max(m, camp);
+float roadMask(vec2 w){
+  float d = 1e9;
+  for (int i = 0; i < NR; i++) d = min(d, segD(w, RS[i].xy, RS[i].zw) - RW[i]);
+  float e = (vn(w*1.3) - 0.5)*0.9;
+  return 1.0 - smoothstep(-0.6 + e, 0.25 + e, d);
 }
-// BOSS 廣場的石板：0 = 外面，1 = 廣場
-float arenaMask(vec2 w){
-  return 1.0 - smoothstep(14.2, 15.4 + (vn(w*0.9) - 0.5)*1.2, length(w - vec2(${v(ARENA_X)}, ${v(ARENA_Z)})));
+// 起始之鎮石板街：中央廣場、十字主街（延伸過吊橋）、兩圈環狀街
+float startStreet(vec2 w){
+  vec2 q = w - ST; float r = length(q);
+  float plaza = 1.0 - smoothstep(${f(START_TOWN.plaza - 0.5)}, ${f(START_TOWN.plaza + 0.5)}, r);
+  float cross = 1.0 - smoothstep(4.6, 5.2, min(abs(q.x), abs(q.y)));
+  float ring = max(1.0 - smoothstep(3.2, 3.8, abs(r - 150.0)), 1.0 - smoothstep(3.0, 3.6, abs(r - 238.0)));
+  return max(max(plaza, ring) * step(r, 249.0), cross * step(r, 272.0));
 }
-// 不長草：土路、營地、廣場、池塘
+float startIn(vec2 w){ return 1.0 - smoothstep(248.0, 251.0, length(w - ST)); }
+float mineMask(vec2 w){ return 1.0 - smoothstep(${f(MINE_TOWN.radius - 3)}, ${f(MINE_TOWN.radius + 2)} + (vn(w*0.8) - 0.5)*3.0, length(w - MT)); }
+float towerTownMask(vec2 w){ return 1.0 - smoothstep(${f(TOWER_TOWN.radius)}, ${f(TOWER_TOWN.radius + 1)}, length(w - TT)); }
+// 迷宮區：殘破的石板（一塊一塊，夾雜草地）
+float mazePave(vec2 w){
+  float r = length(w - TT);
+  float ring = step(${f(TOWER_TOWN.radius)}, r) * (1.0 - smoothstep(${f(MAZE.outer - 10)}, ${f(MAZE.outer + 4)}, r));
+  return ring * smoothstep(0.42, 0.55, fbm(w*0.09 + 5.0));
+}
+float arenaMask(vec2 w){ return 1.0 - smoothstep(${f(BOSS_PLAZA.radius - 1)}, ${f(BOSS_PLAZA.radius + 0.6)} + (vn(w*0.9) - 0.5)*1.2, length(w - BP)); }
+float mountMask(vec2 w){ float u = toAxis(w).x; return smoothstep(${f(MOUNTAIN.u0 - 8)}, ${f(MOUNTAIN.u0)}, u) * (1.0 - smoothstep(${f(MOUNTAIN.u1)}, ${f(MOUNTAIN.u1 + 8)}, u)); }
+float pondEdge(vec2 w){
+  float m = 0.0;
+  for (int i = 0; i < NP; i++) m = max(m, 1.0 - smoothstep(PONDS[i].z + 1.0, PONDS[i].z + 3.5, length(w - PONDS[i].xy)));
+  return m;
+}
+// 不長草：道路、石板街、小鎮、迷宮石板、廣場、山脈、水池邊
 float bareMask(vec2 w){
-  float pond = 1.0 - smoothstep(4.6, 5.4, length(w - vec2(${v(POND[0])}, ${v(POND[2])})));
-  return max(max(pathMask(w), arenaMask(w)), pond);
+  float m = max(roadMask(w), startStreet(w));
+  m = max(m, max(mineMask(w), towerTownMask(w)));
+  m = max(m, max(mazePave(w), arenaMask(w)));
+  return max(m, max(mountMask(w), pondEdge(w)));
 }
 vec3 pathCol(vec2 w){
   vec3 p = mix(vec3(0.30, 0.20, 0.10), vec3(0.50, 0.37, 0.20), fbm(w*0.9));
   return p * (0.9 + 0.2*vn(w*7.0)); // 細碎的土粒
 }
-vec3 arenaCol(vec2 w){
-  vec2 q = w - vec2(${v(ARENA_X)}, ${v(ARENA_Z)});
-  vec2 cell = floor(q / 1.6);
-  vec2 f = fract(q / 1.6);
-  float seam = 1.0 - smoothstep(0.0, 0.06, min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)));
-  vec3 s = mix(vec3(0.33, 0.30, 0.27), vec3(0.46, 0.43, 0.38), h21(cell)) * (0.92 + 0.16*vn(w*3.0));
-  s = mix(s, vec3(0.16, 0.24, 0.08), smoothstep(0.62, 0.8, fbm(w*0.5 + 11.0))*0.7); // 石縫長苔
+// 石板：cell 是石塊大小，row 錯縫
+vec3 cobbleCol(vec2 w, float cell, vec3 c1, vec3 c2){
+  vec2 q = w / cell;
+  q.x += floor(q.y) * 0.5;
+  vec2 id = floor(q), fr = fract(q);
+  float seam = 1.0 - smoothstep(0.0, 0.07, min(min(fr.x, 1.0 - fr.x), min(fr.y, 1.0 - fr.y)));
+  vec3 s = mix(c1, c2, h21(id)) * (0.92 + 0.16*vn(w*3.0));
   return s * (1.0 - seam*0.45);
 }
+vec3 arenaCol(vec2 w){
+  vec3 s = cobbleCol(w - BP, 1.6, vec3(0.33, 0.30, 0.27), vec3(0.46, 0.43, 0.38));
+  return mix(s, vec3(0.16, 0.24, 0.08), smoothstep(0.62, 0.8, fbm(w*0.5 + 11.0))*0.7); // 石縫長苔
+}
+vec3 rockCol(vec2 w){
+  vec3 r = mix(vec3(0.30, 0.28, 0.26), vec3(0.45, 0.42, 0.38), fbm(w*0.3));
+  return r * (0.85 + 0.2*vn(w*4.0));
+}
 vec3 groundCol(vec2 w){
-  vec3 c = mix(grassCol(w) * 0.85, pathCol(w), pathMask(w));
-  return mix(c, arenaCol(w), arenaMask(w));
+  vec3 c = grassCol(w) * 0.85;
+  c = mix(c, c*0.8 + pathCol(w)*0.25, startIn(w)*0.6); // 城裡被踩過的草地
+  c = mix(c, pathCol(w), max(roadMask(w), mineMask(w)));
+  c = mix(c, cobbleCol(w, 1.1, vec3(0.42, 0.39, 0.35), vec3(0.58, 0.54, 0.47)), startStreet(w));
+  c = mix(c, cobbleCol(w, 1.4, vec3(0.45, 0.43, 0.42), vec3(0.62, 0.60, 0.58)), towerTownMask(w));
+  c = mix(c, cobbleCol(w, 2.0, vec3(0.36, 0.35, 0.31), vec3(0.50, 0.48, 0.42)), mazePave(w)*0.9);
+  c = mix(c, arenaCol(w), arenaMask(w));
+  c = mix(c, rockCol(w), mountMask(w));
+  c = mix(c, vec3(0.24, 0.19, 0.12), pondEdge(w));
+  return c;
 }
 `;
-
-/** JS 版的「不長草」判斷（大致對應 bareMask，用來擺放花朵） */
-export function isBare(x, z) {
-  if (Math.abs(x + Math.sin(z * 0.15) * 0.4) < 2.7 && z > -18 && z < CAMP_Z + 2) return true;
-  if (Math.hypot(x - CAMP_X, z - CAMP_Z) < 10) return true;
-  if (Math.hypot(x - ARENA_X, z - ARENA_Z) < 16) return true;
-  if (Math.hypot(x - POND[0], z - POND[2]) < 5.6) return true;
-  return false;
-}
 
 /** 地面材質：依世界座標算顏色 */
 export function terrainMaterial() {
@@ -193,43 +238,3 @@ export function skipInOverridePasses(mesh, geo) {
   };
 }
 
-/** 草叢裡的小花（固定位置） */
-export function buildFlowers(scene, rand, { count = 2400 } = {}) {
-  const [cx, cz] = WORLD.center;
-  const R = WORLD.boundsRadius;
-  const colors = ['#ffffff', '#ffe066', '#ff9ec4', '#c4b2ff'];
-  const per = Math.ceil(count / colors.length);
-  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), P = new THREE.Vector3(), E = new THREE.Euler();
-  const geo = new THREE.PlaneGeometry(0.16, 0.16).rotateX(-Math.PI / 2);
-  for (const c of colors) {
-    const cv = document.createElement('canvas');
-    cv.width = cv.height = 32;
-    const x = cv.getContext('2d');
-    x.fillStyle = c;
-    for (let k = 0; k < 5; k++) {
-      const a = (k / 5) * Math.PI * 2;
-      x.beginPath();
-      x.ellipse(16 + Math.cos(a) * 7, 16 + Math.sin(a) * 7, 6, 4, a, 0, Math.PI * 2);
-      x.fill();
-    }
-    x.fillStyle = '#ffd84a';
-    x.beginPath();
-    x.arc(16, 16, 4, 0, Math.PI * 2);
-    x.fill();
-    const tex = new THREE.CanvasTexture(cv);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    const mesh = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide }), per);
-    for (let i = 0; i < per; i++) {
-      let px, pz;
-      do {
-        const a = rand() * Math.PI * 2;
-        const r = Math.sqrt(rand()) * R;
-        px = cx + Math.sin(a) * r;
-        pz = cz + Math.cos(a) * r;
-      } while (isBare(px, pz));
-      Q.setFromEuler(E.set((rand() - 0.5) * 0.4, rand() * 6.28, (rand() - 0.5) * 0.4));
-      mesh.setMatrixAt(i, M.compose(P.set(px, 0.17 + rand() * 0.1, pz), Q, S.setScalar(0.8 + rand() * 0.6)));
-    }
-    scene.add(mesh);
-  }
-}

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-/** 天空與遠景：漸層天空（畫上柔和的雲）、霧、兩層被霧氣淡化的遠山 */
+/** 天空：漸層天空（畫上柔和的雲）與霧；遠山是真的山（world/mountains.js） */
 export function buildSky(scene, rand) {
   const cv = document.createElement('canvas');
   cv.width = 2048;
@@ -30,22 +30,6 @@ export function buildSky(scene, rand) {
   sky.mapping = THREE.EquirectangularReflectionMapping;
   sky.colorSpace = THREE.SRGBColorSpace;
   scene.background = sky;
-  scene.fog = new THREE.Fog('#d3e7ea', 30, 165);
+  scene.fog = new THREE.Fog('#d3e7ea', 45, 320);
 
-  // 遠山：半球壓扁排成兩圈，遠的偏藍、近的偏綠
-  for (const [r0, col, hmin, hvar] of [
-    [130, '#6d93a8', 18, 24],
-    [110, '#7fa37f', 8, 12],
-  ]) {
-    const mat = new THREE.MeshLambertMaterial({ color: col });
-    const geo = new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2);
-    for (let i = 0; i < 42; i++) {
-      const a = (i / 42) * Math.PI * 2 + rand() * 0.15;
-      const r = r0 + rand() * 10;
-      const m = new THREE.Mesh(geo, mat);
-      m.scale.set(16 + rand() * 14, hmin + rand() * hvar, 16 + rand() * 10);
-      m.position.set(Math.sin(a) * r, -1, Math.cos(a) * r - 8);
-      scene.add(m);
-    }
-  }
 }

@@ -2,10 +2,14 @@ import * as THREE from 'three';
 import { ENEMY_TYPES, WORLD } from '../../data/config.js';
 import { angleLerp } from '../utils/math.js';
 import { buildBoar } from './boarModel.js';
+import { buildWolf } from './wolfModel.js';
+import { buildKobold } from './koboldModel.js';
 
 /** 怪物模型工廠：cfg.model → 建模函式（回傳 root、body、head、legs、eyeMat、glowMat、glows、mats） */
 const MODELS = {
   boar: (cfg) => buildBoar({ color: cfg.color, armor: cfg.armor }),
+  wolf: (cfg) => buildWolf({ color: cfg.color, mane: cfg.mane }),
+  kobold: (cfg) => buildKobold({ kind: cfg.kind, color: cfg.color }),
 };
 
 /**
@@ -27,7 +31,7 @@ export class Enemy {
     this.vel = new THREE.Vector3();
     this.lungeDir = new THREE.Vector3();
 
-    // 模型依 cfg.model 選擇；目前第一層只有野豬
+    // 模型依 cfg.model 選擇（野豬、野狼、狗頭人）
     this.model = MODELS[cfg.model || 'boar'](cfg);
     this.root = this.model.root;
     this.body = this.model.body;
@@ -54,6 +58,9 @@ export class Enemy {
     this.stateTime = 0;
     this.hitFlash = 0;
     this.attackCd = 0;
+    this.wanderR = this.cfg.wander ?? 8; // 遊蕩半徑
+    this.wanderTo = null;
+    this.wanderT = Math.random() * 4;
     this.hasHit = false;
     this.flashed = false;
     this.lastHurt = -99;
@@ -112,9 +119,8 @@ export class Enemy {
       }
       case 'idle':
         if (!p.dead && dist < this.cfg.aggroRange && !game.safeZone.isSafe(p.pos)) this.setState('chase');
-        else if (this.pos.distanceTo(this.spawn) > 3) this.setState('return');
-        // 原地嗅聞
-        pose.headDown = 0.15 + Math.sin(game.time * 1.5 + this.spawn.x) * 0.12;
+        else if (this.pos.distanceTo(this.spawn) > this.wanderR + 4) this.setState('return');
+        else this.wander(dt, game, pose);
         break;
       case 'return': {
         // 脫離追擊：走回出生點並回滿血
@@ -158,8 +164,11 @@ export class Enemy {
         pose.lean = -0.12 * k;
         pose.headDown = 0.35 * k;
         pose.bob = -0.08 * k;
-        this.model.legs[0].rotation.x = Math.sin(t * 18) * 0.6 * k; // 刨地
-        if (Math.random() < dt * 6) game.effects.dust(this.footWorld(), 1, '#c9a77a');
+        this.windK = k;
+        if (!this.model.biped) {
+          this.model.legs[0].rotation.x = Math.sin(t * 18) * 0.6 * k; // 四腳獸刨地
+          if (Math.random() < dt * 6) game.effects.dust(this.footWorld(), 1, '#c9a77a');
+        }
         const lead = a.windup + 0.08 - t; // 預估命中前的時間
         if (lead <= a.flashLead) {
           pose.eye = 1;
@@ -214,6 +223,40 @@ export class Enemy {
     this.updateVisual(pose, game.time, dt);
   }
 
+  /**
+   * 遊蕩：在出生點半徑 wanderR 內隨便挑一點慢慢走過去，到了就停下來嗅聞幾秒再換下一點。
+   * 被牆卡住走不到（走超過 6 秒）也換下一點。wanderT > 0 是停留倒數，< 0 是已經走了多久。
+   */
+  wander(dt, game, pose) {
+    this.wanderT -= dt;
+    const t = this.wanderTo;
+    if (t) {
+      const wx = t.x - this.pos.x;
+      const wz = t.z - this.pos.z;
+      if (Math.hypot(wx, wz) < 0.6 || this.wanderT < -6) {
+        this.wanderTo = null;
+        this.wanderT = 2 + Math.random() * 4;
+      } else {
+        this.facing = angleLerp(this.facing, Math.atan2(wx, wz), 4 * dt);
+        const sp = this.cfg.speed * 0.32;
+        this.pos.x += Math.sin(this.facing) * sp * dt;
+        this.pos.z += Math.cos(this.facing) * sp * dt;
+        pose.gait = 6;
+        pose.stride = 0.35;
+        pose.headDown = 0.1;
+        return;
+      }
+    }
+    // 停下來嗅聞、東張西望
+    pose.headDown = 0.15 + Math.sin(game.time * 1.5 + this.spawn.x) * 0.12;
+    if (this.wanderT <= 0) {
+      const a = Math.random() * Math.PI * 2;
+      const r = Math.sqrt(Math.random()) * this.wanderR;
+      this.wanderTo = new THREE.Vector3(this.spawn.x + Math.sin(a) * r, 0, this.spawn.z + Math.cos(a) * r);
+      this.wanderT = 0;
+    }
+  }
+
   /** 前腳附近的世界座標（刨地揚塵用） */
   footWorld() {
     const v = new THREE.Vector3(0, 0.05, 0.6 * this.cfg.scale);
@@ -228,7 +271,7 @@ export class Enemy {
     // 對角線兩兩一組擺動（左前＋右後、右前＋左後）
     const legTargets = [sw, -sw, -sw, sw];
     m.legs.forEach((leg, i) => {
-      if (this.state === 'windup' && i === 0) return;
+      if (this.state === 'windup' && i === 0 && !m.biped) return;
       leg.rotation.x += (legTargets[i] - leg.rotation.x) * Math.min(1, 20 * dt);
     });
     const step = pose.gait > 0 ? Math.abs(Math.cos(this.walkPhase)) * 0.05 : Math.sin(time * 2 + this.spawn.x) * 0.012;
@@ -238,6 +281,7 @@ export class Enemy {
     if (this.state === 'stagger') this.body.rotation.z = Math.sin(this.stateTime * 12) * 0.18;
     else this.body.rotation.z *= 0.8;
     if (m.tail) m.tail.rotation.z = Math.sin(time * 9 + this.spawn.z) * 0.4;
+    if (m.arms) this.animateArms(sw, dt);
 
     // 眼睛：攻擊預告一律閃紅光（與 BOSS 相同）
     if (pose.eye === 1) {
@@ -258,6 +302,21 @@ export class Enemy {
     for (const mat of m.mats) mat.emissive.setRGB(flash, flash, flash);
     this.root.position.copy(this.pos);
     this.root.rotation.y = this.facing;
+  }
+
+  /** 兩腳站立的怪物（狗頭人）：右手舉起武器蓄力 → 往前劈下；走路時手腳交錯擺動 */
+  animateArms(sw, dt) {
+    const [left, right] = this.model.arms;
+    let r = -sw * 0.8;
+    let l = sw * 0.8;
+    if (this.state === 'windup') r = -2.6 * (this.windK || 0);
+    else if (this.state === 'lunge') r = 0.6;
+    else if (this.state === 'recover') r = 0.2;
+    else if (this.state === 'stagger' || this.state === 'dead') r = l = 0.3;
+    if (this.cfg.kind === 'warrior' && ['chase', 'windup', 'lunge'].includes(this.state)) l = -1.0; // 舉盾
+    const rate = this.state === 'lunge' ? 30 : 12;
+    right.rotation.x += (r - right.rotation.x) * Math.min(1, rate * dt);
+    left.rotation.x += (l - left.rotation.x) * Math.min(1, 12 * dt);
   }
 
   updateUI(game) {
@@ -301,8 +360,14 @@ export class Enemy {
     this.setState('stagger');
   }
 
+  /** 收起（SpawnSystem 遠離時呼叫）：移除模型與血條，釋放幾何體與材質（描邊材質是共用的，不釋放） */
   dispose(scene) {
     scene.remove(this.root);
     this.bar.remove();
+    this.root.traverse((o) => {
+      if (!o.isMesh) return;
+      o.geometry.dispose();
+      if (!o.userData.outline) [].concat(o.material).forEach((m) => m.dispose());
+    });
   }
 }

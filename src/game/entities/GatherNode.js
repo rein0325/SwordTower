@@ -7,7 +7,8 @@ import { buildGatherModel } from './gatherModels.js';
  * 採集的流程與獎勵在 systems/GatheringSystem.js。
  */
 export class GatherNode {
-  constructor(scene, typeId, pos, obstacles) {
+  /** opts.r：池塘的半徑（模型等比放大，碰撞與互動範圍跟著變） */
+  constructor(scene, typeId, pos, obstacles, opts = {}) {
     this.typeId = typeId;
     this.cfg = GATHER_TYPES[typeId];
     this.name = this.cfg.name;
@@ -15,15 +16,19 @@ export class GatherNode {
     this.model = buildGatherModel(typeId);
     this.model.root.position.copy(this.pos);
     this.model.root.rotation.y = (pos[0] * 7 + pos[2] * 3) % Math.PI;
+    const k = opts.r ? opts.r / this.cfg.radius : 1;
+    this.model.root.scale.set(k, 1, k);
+    this.radius = this.cfg.radius * k;
+    this.interactR = this.cfg.interactRadius + this.radius - this.cfg.radius;
     scene.add(this.model.root);
-    if (this.cfg.radius) obstacles.push({ x: this.pos.x, z: this.pos.z, r: this.cfg.radius });
+    if (this.radius) obstacles.push({ x: this.pos.x, z: this.pos.z, r: this.radius });
     this.t = Math.random() * 10;
     this.reset();
   }
 
   /** 互動距離從採集點邊緣起算 */
   get interactRadius() {
-    return this.cfg.interactRadius;
+    return this.interactR;
   }
 
   reset() {

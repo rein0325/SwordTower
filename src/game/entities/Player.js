@@ -55,7 +55,10 @@ export class Player {
     this.walkPhase = 0;
     this.speedNow = 0;
     this.dead = false;
-    this.dodgeDir = new THREE.Vector3();
+    this.dashDir = new THREE.Vector3();
+    this.vy = 0; // 垂直速度（跳躍、落下）
+    this.onGround = true;
+    this.sprinting = false; // 衝刺後按住 Shift 持續奔跑
     this.trail.clear();
     this.model.root.position.copy(this.pos);
     this.model.body.rotation.set(0, 0, 0);
@@ -67,7 +70,7 @@ export class Player {
 
   isInvulnerable() {
     if (this.dead) return true;
-    if (this.state === 'dodge') return this.stateTime >= PLAYER.dodge.iframeStart && this.stateTime <= PLAYER.dodge.iframeEnd;
+    if (this.state === 'dash') return this.stateTime >= PLAYER.dash.iframeStart && this.stateTime <= PLAYER.dash.iframeEnd;
     return this.invuln > 0;
   }
 
@@ -138,7 +141,7 @@ export class Player {
     this.skillCd = Math.max(0, this.skillCd - dt);
 
     if (this.staminaDelay > 0) this.staminaDelay -= dt;
-    else if (this.state !== 'block' && this.state !== 'dodge') {
+    else if (this.state !== 'block' && this.state !== 'dash') {
       const regen = PLAYER.staminaRegen * (1 + game.buffs.staminaRegenBonus);
       this.stamina = Math.min(this.stats.stamina, this.stamina + regen * dt);
     }
@@ -152,17 +155,29 @@ export class Player {
     const moveLen = move.length();
     let speed = 0;
 
-    const tryDodge = () => {
-      if (this.stamina >= PLAYER.dodge.cost * 0.5 && input.consume('Space')) {
-        this.useStamina(PLAYER.dodge.cost);
-        // 第一人稱：往輸入方向閃，沒有輸入就往後退閃，視線方向不變
-        // 第三人稱：往輸入方向（沒有輸入就往前）翻滾，身體轉向翻滾方向
-        if (moveLen > 0.1) this.dodgeDir.copy(move).normalize();
-        else if (fp) this.dodgeDir.copy(this.forward).negate();
-        else this.dodgeDir.copy(this.forward);
-        if (!fp) this.facing = Math.atan2(this.dodgeDir.x, this.dodgeDir.z);
-        this.setState('dodge');
+    const shiftDown = input.down('ShiftLeft') || input.down('ShiftRight');
+    if (!shiftDown) this.sprinting = false;
+    const tryDash = () => {
+      const pressed = input.consume('ShiftLeft') | input.consume('ShiftRight'); // 兩個都要消耗掉
+      if (pressed && this.stamina >= PLAYER.dash.cost * 0.5) {
+        this.useStamina(PLAYER.dash.cost);
+        // 往輸入方向衝刺；沒有輸入就往前
+        if (moveLen > 0.1) this.dashDir.copy(move).normalize();
+        else this.dashDir.copy(this.forward); // 第一人稱時 facing 就是視線方向
+        if (!fp) this.facing = Math.atan2(this.dashDir.x, this.dashDir.z);
+        this.setState('dash');
+        this.sprinting = true;
         game.audio.dodge();
+        if (this.onGround) game.effects.dust(_a.copy(this.pos), 6);
+        return true;
+      }
+      return false;
+    };
+    const tryJump = () => {
+      if (this.onGround && input.consume('Space')) {
+        this.vy = PLAYER.jump.velocity;
+        this.onGround = false;
+        game.effects.dust(_a.copy(this.pos), 4);
         return true;
       }
       return false;
@@ -191,7 +206,7 @@ export class Player {
     };
 
     // 第一人稱：身體永遠面向視線（攻擊、旋風斬、翻身中途不轉）
-    if (fp && !['attack', 'skill', 'dodge', 'dead'].includes(this.state)) this.facing = game.camera.facing();
+    if (fp && !['attack', 'skill', 'dash', 'dead'].includes(this.state)) this.facing = game.camera.facing();
     // 第三人稱格檔：轉向附近的敵人，沒有就面向鏡頭方向
     if (!fp && this.state === 'block') {
       const target = game.combat.findTarget(this.pos, null, 10);
@@ -202,7 +217,8 @@ export class Player {
     switch (this.state) {
       case 'idle':
       case 'move': {
-        if (tryAttack() || trySkill() || tryDodge()) break;
+        if (tryAttack() || trySkill() || tryDash()) break;
+        tryJump();
         // T、F、G 是之後的技能欄位，目前沒有技能：吃掉按鍵避免殘留
         for (const k of ['KeyT', 'KeyF', 'KeyG']) input.consume(k);
         // 快捷欄 Q：預設是回復藥水，也可以在背包換成料理／藥劑
@@ -219,7 +235,8 @@ export class Player {
           break;
         }
         if (moveLen > 0.1) {
-          speed = input.down('ShiftLeft') || input.down('ShiftRight') ? PLAYER.runSpeed : PLAYER.walkSpeed;
+          speed = this.sprinting ? PLAYER.runSpeed : PLAYER.walkSpeed;
+          if (!this.onGround) speed *= PLAYER.jump.airControl;
           this.pos.addScaledVector(move, speed * dt);
           if (!fp) this.facing = angleLerp(this.facing, Math.atan2(move.x, move.z), PLAYER.turnSpeed * dt);
           this.state = 'move';
@@ -243,7 +260,7 @@ export class Player {
             this.startAttack(this.comboIndex + 1, game, move);
             break;
           }
-          if (trySkill() || tryDodge()) {
+          if (trySkill() || tryDash()) {
             this.comboIndex = 0;
             break;
           }
@@ -277,11 +294,13 @@ export class Player {
         }
         break;
       }
-      case 'dodge': {
-        const d = PLAYER.dodge;
-        const k = 1 - this.stateTime / d.duration;
-        this.pos.addScaledVector(this.dodgeDir, d.speed * Math.max(0.15, k) * dt);
-        if (this.stateTime >= d.duration) this.setState('idle');
+      case 'dash': {
+        // 前段全速、後段減速到跑步速度，接奔跑不會頓一下
+        const d = PLAYER.dash;
+        const k = this.stateTime / d.duration;
+        const sp = k < 0.6 ? d.speed : d.speed + (PLAYER.runSpeed - d.speed) * ((k - 0.6) / 0.4);
+        this.pos.addScaledVector(this.dashDir, sp * dt);
+        if (this.stateTime >= d.duration) this.setState(shiftDown && moveLen > 0.1 ? 'move' : 'idle');
         break;
       }
       case 'block': {
@@ -289,7 +308,7 @@ export class Player {
           this.setState('idle');
           break;
         }
-        if (tryDodge()) break;
+        if (tryDash()) break;
         if (moveLen > 0.1) this.pos.addScaledVector(move, PLAYER.walkSpeed * PLAYER.block.moveMult * dt);
         break;
       }
@@ -307,12 +326,12 @@ export class Player {
         break;
       }
       case 'work': {
-        // 採集／挖礦／釣魚中：移動、攻擊、翻滾都會中斷（GatheringSystem 偵測到狀態改變就取消）
+        // 採集／挖礦／釣魚中：移動、攻擊、衝刺都會中斷（GatheringSystem 偵測到狀態改變就取消）
         if (moveLen > 0.1) {
           this.setState('idle');
           break;
         }
-        if (tryAttack() || tryDodge()) break;
+        if (tryAttack() || tryDash()) break;
         break;
       }
       case 'hurt':
@@ -325,8 +344,31 @@ export class Player {
         break;
     }
 
+    this.updateVertical(dt, game);
     this.speedNow = speed;
     this.updatePose(dt, game);
+  }
+
+  /** 重力與落地；地面高度由 CollisionSystem.groundAt 決定（平地 0，可站上矮石頭） */
+  updateVertical(dt, game) {
+    const ground = game.collision.groundAt(this.pos.x, this.pos.z, this.pos.y);
+    if (this.onGround && this.pos.y - ground > 0.35) this.onGround = false; // 走下高處
+    if (!this.onGround) {
+      // 衝刺中維持高度（空中衝刺會水平飛一小段）
+      if (this.state !== 'dash') {
+        this.vy -= PLAYER.jump.gravity * dt;
+        this.pos.y += this.vy * dt;
+      }
+      if (this.pos.y <= ground) {
+        this.pos.y = ground;
+        if (this.vy < -4) game.effects.dust(_a.copy(this.pos), 5);
+        this.vy = 0;
+        this.onGround = true;
+      }
+    } else {
+      this.pos.y = ground;
+      this.vy = 0;
+    }
   }
 
   startAttack(index, game, move) {

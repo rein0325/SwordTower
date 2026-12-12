@@ -17,6 +17,8 @@ export function buildHudSnapshot(g) {
     state: g.state,
     view: g.camera.mode, // 'first' / 'third'
     hasSave: g.saves.hasSave,
+    boot: g.state === 'boot' ? g.boot : null,
+    playerName: c.name,
     // 玩家
     hp: p.hp,
     maxHp: s.hp,
@@ -39,13 +41,18 @@ export function buildHudSnapshot(g) {
       b.engaged && (b.alive || g.state !== 'playing')
         ? { name: b.name, level: b.level, hp: b.hp, maxHp: b.cfg.maxHp, phase2: b.phase2, staggered: b.isStaggered() }
         : null,
-    // 小地圖（靜態的營地、BOSS 廣場由 UI 直接讀 WORLD）
+    // 小地圖、大地圖：static 是固定的地圖資料（同一個物件），其餘每次更新
     map: {
+      static: g.mapData,
+      zone: g.zones.info?.name || '',
       x: p.pos.x,
       z: p.pos.z,
       yaw: g.camera.yaw,
+      // 在城鎮或高塔某一層裡：小地圖只畫這一區
+      area: p.area || g.safeZone.zoneAt(p.pos)?.id || null,
+      waypoints: g.waypoints.stones.map((w) => [w.pos.x, w.pos.z, g.waypoints.isOpen(w.id), w.name]),
       enemies: g.fieldEnemies.filter((e) => e.alive).map((e) => [e.pos.x, e.pos.z]),
-      boss: b.alive ? [b.pos.x, b.pos.z] : null,
+      boss: g.bosses.filter((x) => x.alive).map((x) => [x.pos.x, x.pos.z]),
       npcs: g.npcs.map((n) => [n.pos.x, n.pos.z, g.questSystem.npcMark(n)]),
     },
     // 任務與互動

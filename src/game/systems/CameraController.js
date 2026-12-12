@@ -100,11 +100,11 @@ export class CameraController {
 
   updateFirst(realDt) {
     const p = this.game.player;
-    // 眼睛高度：走路上下晃、翻身壓低、採集蹲下、倒地
+    // 眼睛高度：走路上下晃、衝刺微微壓低、採集蹲下、倒地
     let eye = EYE;
     let roll = 0;
     if (p.state === 'move') eye += Math.abs(Math.sin(p.walkPhase)) * 0.04 - 0.02;
-    if (p.state === 'dodge') eye -= Math.sin(Math.min(1, p.stateTime / PLAYER.dodge.duration) * Math.PI) * 0.35;
+    if (p.state === 'dash') eye -= Math.sin(Math.min(1, p.stateTime / PLAYER.dash.duration) * Math.PI) * 0.12;
     if (p.state === 'work' && p.workKind === 'gathering') eye -= 0.55;
     if (p.state === 'dead') {
       eye = 0.35;
@@ -136,11 +136,22 @@ export class CameraController {
     const cp = Math.cos(this.pitch);
     const cam = this.camera;
     cam.up.set(0, 1, 0);
-    cam.position.set(
-      this.target.x + Math.sin(this.yaw) * cp * THIRD_DIST,
-      this.target.y + Math.sin(this.pitch) * THIRD_DIST,
-      this.target.z + Math.cos(this.yaw) * cp * THIRD_DIST
-    );
+    // 鏡頭被牆擋住就拉近（拉近很快、退回慢慢來）
+    const dx = Math.sin(this.yaw) * cp;
+    const dy = Math.sin(this.pitch);
+    const dz = Math.cos(this.yaw) * cp;
+    let want = THIRD_DIST;
+    const col = this.game.collision;
+    for (let k = 0.8; k <= THIRD_DIST; k += 0.35) {
+      if (col.blocksView(this.target.x + dx * k, this.target.y + dy * k, this.target.z + dz * k)) {
+        want = Math.max(1.1, k - 0.45);
+        break;
+      }
+    }
+    if (this.thirdDist === undefined) this.thirdDist = want;
+    this.thirdDist += (want - this.thirdDist) * (want < this.thirdDist ? 1 : 1 - Math.exp(-4 * realDt));
+    const d = this.thirdDist;
+    cam.position.set(this.target.x + dx * d, this.target.y + dy * d, this.target.z + dz * d);
     if (cam.position.y < 0.4) cam.position.y = 0.4;
     if (this.shakeAmount > 0) {
       const s = this.shakeAmount * this.shakeAmount * 0.5;

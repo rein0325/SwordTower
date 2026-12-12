@@ -1,18 +1,21 @@
 import * as THREE from 'three';
-import { WORLD, BOSS } from '../data/config.js';
+import { BOSS, LORD } from '../data/config.js';
+import { BOSS_PLAZA } from '../data/worldMap.js';
 import { NPCS } from '../data/quests.js';
 
 import { EventBus } from './core/EventBus.js';
 import { Input } from './core/Input.js';
 import { buildWorld } from './world/world.js';
+import { buildMapData } from './world/mapData.js';
 import { Effects } from './fx/Effects.js';
 import { ItemIcons } from './fx/ItemIcons.js';
 import { Sfx } from './fx/audio.js';
 import { PostFX } from './fx/PostFX.js';
 
 import { Player } from './entities/Player.js';
-import { Enemy } from './entities/Enemy.js';
 import { Boss } from './entities/Boss.js';
+import { buildKoboldLord } from './entities/koboldLordModel.js';
+import { towerLayout } from './world/towerLayout.js';
 import { Npc } from './entities/Npc.js';
 import { LootManager } from './entities/LootManager.js';
 
@@ -33,6 +36,10 @@ import { GatheringSystem } from './systems/GatheringSystem.js';
 import { CraftingSystem } from './systems/CraftingSystem.js';
 import { InteractionSystem } from './systems/InteractionSystem.js';
 import { SaveSystem } from './systems/SaveSystem.js';
+import { ZoneSystem } from './systems/ZoneSystem.js';
+import { SpawnSystem } from './systems/SpawnSystem.js';
+import { WaypointSystem } from './systems/WaypointSystem.js';
+import { TowerSystem } from './systems/TowerSystem.js';
 import { buildHudSnapshot } from './systems/HudSnapshot.js';
 
 /**
@@ -45,6 +52,7 @@ import { buildHudSnapshot } from './systems/HudSnapshot.js';
  *   game.char（角色成長資料） / questLog（任務狀態資料） / stats（遊玩統計）
  *   game.combat / collision / safeZone / progression / questSystem / dialogs / saves
  *   game.proficiency / buffs / consumables / gathering / crafting / interaction
+ *   game.zones（區域、隧道照明） / spawns（怪物出現與收起） / waypoints（傳送石）
  */
 export class Game {
   constructor(container, overlay) {
@@ -57,6 +65,7 @@ export class Game {
     this.audio = new Sfx();
     this.effects = new Effects(this.scene, this.threeCamera, overlay);
     this.world = buildWorld(this.scene);
+    this.mapData = buildMapData(this.world.obstacles); // 小地圖、大地圖的靜態資料（含建築輪廓）
 
     // 資料
     this.char = new Character();
@@ -67,9 +76,12 @@ export class Game {
     this.player = new Player(this.scene);
     this.player.loadVrmModel(); // 有 public/models/player.vrm 就換成 VRM 人物（第一人稱下不顯示身體）
     this.post = new PostFX(this.renderer, this.scene, this.threeCamera, this.player.view); // 後製＋第一人稱手臂
-    this.fieldEnemies = WORLD.enemies.map(([type, pos]) => new Enemy(this.scene, type, pos, this));
-    this.boss = new Boss(this.scene, WORLD.bossSpawn);
-    this.enemies = [...this.fieldEnemies, this.boss];
+    this.fieldEnemies = []; // 野外怪物由 SpawnSystem 依玩家位置建立
+    this.boss = new Boss(this.scene, [BOSS_PLAZA.x, 0, BOSS_PLAZA.z]); // 小 BOSS：苔岩守衛
+    const throne = towerLayout().throne;
+    this.lord = new Boss(this.scene, [throne.boss[0], 0, throne.boss[1]], LORD, buildKoboldLord); // 樓層頭目：鏽牙領主
+    this.bosses = [this.boss, this.lord];
+    this.enemies = [...this.bosses];
     this.npcs = NPCS.map((d) => new Npc(this.scene, d, overlay));
     this.loot = new LootManager(this.scene);
 
@@ -78,6 +90,7 @@ export class Game {
     this.itemIcons = new ItemIcons(); // 背包裝備縮圖
     this.combat = new CombatSystem(this);
     this.collision = new CollisionSystem(this);
+    this.world.scatter.onObstacle = (o) => this.collision.add(o); // 野外植被載入時加進碰撞
     this.safeZone = new SafeZoneSystem(this);
     this.progression = new ProgressionSystem(this);
     this.questSystem = new QuestSystem(this);
@@ -89,8 +102,21 @@ export class Game {
     this.crafting = new CraftingSystem(this);
     this.interaction = new InteractionSystem(this);
     this.saves = new SaveSystem(this);
+    this.zones = new ZoneSystem(this);
+    this.spawns = new SpawnSystem(this);
+    this.waypoints = new WaypointSystem(this);
+    this.tower = new TowerSystem(this);
 
-    this.events.on('bossFirstKill', () => this.beginEnding('victory', 3));
+    // 小 BOSS 首殺：礦坑隧道的柵欄打開
+    this.events.on('bossFirstKill', () => {
+      this.world.tunnelGate.setOpen(true);
+      this.effects.banner('樓層守衛 擊破！', 'victory', 2.6);
+      this.audio.victory();
+      this.effects.toast('礦坑隧道的柵欄打開了！穿過隧道就是礦工小鎮', '#ffe27a');
+    });
+
+    // 樓層頭目首殺：第一層攻略完成
+    this.events.on('lordFirstKill', () => this.beginEnding('victory', 4));
 
     // 流程狀態
     this.state = 'title';
@@ -115,7 +141,7 @@ export class Game {
     this.canvas = this.renderer.domElement;
     this.scene = new THREE.Scene();
     // Three.js 相機；鏡頭控制器是 this.camera（CameraController）
-    this.threeCamera = new THREE.PerspectiveCamera(60, 1, 0.1, 600);
+    this.threeCamera = new THREE.PerspectiveCamera(60, 1, 0.1, 3200); // 遠山與高塔在很遠的地方
   }
 
   bindDomEvents() {
@@ -142,17 +168,36 @@ export class Game {
     this.questLog.reset();
     this.stats = { playTime: 0, kills: 0, parries: 0 };
     this.resetWorld();
-    this.saves.save();
-    this.enterPlay();
-    this.effects.banner('第一層 試煉之野', 'boss', 2);
-    this.effects.toast('先和營地的嚮導艾琳說話吧（靠近按 E）', '#ffe27a');
-    this.effects.toast('營地後方有鍛造台、營火鍋和調藥桌，野外可以採集與挖礦', '#ffd27a');
+    this.startBoot(true);
   }
 
   continueGame() {
     this.saves.load();
     this.resetWorld();
+    this.startBoot(false);
+  }
+
+  /** 進入登入演出「登塔同步」（ui/BootSequence.jsx），每次進遊戲都會播 */
+  startBoot(isNew) {
+    this.audio.ensure();
+    this.input.clear();
+    this.boot = { isNew, name: this.char.name, needName: isNew || !this.char.name };
+    this.setState('boot');
+    if (document.pointerLockElement) document.exitPointerLock();
+  }
+
+  /** 登入演出結束（由 BootSequence 呼叫）；name 是玩家輸入的名字 */
+  finishBoot(name) {
+    const isNew = this.boot?.isNew;
+    if (name) this.char.name = name;
+    this.boot = null;
+    this.saves.save();
     this.enterPlay();
+    if (isNew) {
+      this.effects.banner('第一層 試煉之地', 'boss', 2);
+      this.effects.toast('先和噴水池旁的嚮導艾琳說話吧（靠近按 E）', '#ffe27a');
+      this.effects.toast('廣場東南的工匠街有鍛造台、烹飪爐和調藥桌；按 M 看地圖', '#ffd27a');
+    }
   }
 
   /** 從暫停、選單、對話、製作、通關畫面回到遊戲 */
@@ -165,7 +210,7 @@ export class Game {
   respawn() {
     this.resetWorld({ keepLoot: true });
     this.enterPlay();
-    this.effects.toast('你在營地醒了過來', '#cfe3ff');
+    this.effects.toast(`你在${this.safeZone.zoneAt(this.player.pos)?.name || '城鎮'}醒了過來`, '#cfe3ff');
   }
 
   openMenu(tab = this.menuTab) {
@@ -193,11 +238,14 @@ export class Game {
     this.slowmo = 0;
     this.endTimer = 0;
     this.buffs.clear(); // 料理、藥劑效果不保留
-    this.player.reset(WORLD.playerSpawn, this.char.potionsMax);
+    this.player.reset(this.waypoints.respawnPoint(), this.char.potionsMax);
     this.progression.applyStats();
     this.player.hp = this.char.stats.hp;
-    this.fieldEnemies.forEach((s) => s.reset());
-    this.boss.reset();
+    this.spawns.reset();
+    for (const b of this.bosses) b.reset();
+    this.world.tunnelGate.setOpen(!!this.char.flags.bossDefeated);
+    this.waypoints.refresh();
+    this.zones.reset();
     if (!keepLoot) this.loot.clear();
     this.effects.clear();
     this.input.clear();
@@ -205,6 +253,24 @@ export class Game {
     this.gathering.reset();
     this.consumables.cooldown = 0;
     this.camera.reset(this.player.pos);
+    this.tower.sync();
+    this.world.scatter.warm(this.player.pos.x, this.player.pos.z);
+    this.spawns.update(0, true);
+  }
+
+  /** 瞬間移動玩家（傳送石）：附近的植被與怪物立刻準備好 */
+  movePlayerTo(pos) {
+    const p = this.player;
+    p.pos.set(...pos);
+    p.vy = 0;
+    p.onGround = true;
+    p.vel.set(0, 0, 0);
+    p.setState('idle');
+    this.tower.sync(); // 塔內外的區域跟著位置走
+    this.camera.reset(p.pos);
+    this.world.scatter.warm(p.pos.x, p.pos.z);
+    this.spawns.update(0, true);
+    this.input.clear();
   }
 
   enterPlay() {
@@ -225,7 +291,7 @@ export class Game {
     this.endTimer = delay;
     this.pendingEnd = result;
     if (result === 'victory') {
-      this.effects.banner('樓層守衛 擊破！', 'victory', 2.6);
+      this.effects.banner('樓層頭目 擊破！', 'victory', 2.6);
       this.audio.victory();
     }
   }
@@ -254,8 +320,9 @@ export class Game {
     this.npcs.forEach((n) => n.update(realDt, this));
     this.enemies.forEach((e) => e.updateUI(this));
     this.npcs.forEach((n) => n.updateUI(this, this.questSystem.npcMark(n)));
-    this.updateFire();
+    this.world.scatter.update(this.player.pos.x, this.player.pos.z);
     this.world.grass.update(performance.now() / 1000, this.player.pos);
+    this.world.grass.mesh.visible = !this.player.area; // 塔內沒有草
     // 第一人稱手臂：標題畫面與第三人稱時不畫
     this.post.overlayPass.enabled = this.state !== 'title' && this.camera.mode === 'first';
     this.post.render();
@@ -292,6 +359,10 @@ export class Game {
     this.loot.update(dt, realDt, this);
     this.effects.update(dt, realDt);
     this.updateBossRespawn(dt);
+    this.zones.update(dt);
+    this.waypoints.update(dt);
+    this.tower.update(dt);
+    this.spawns.update(dt);
 
     if (this.state === 'playing') {
       this.safeZone.update();
@@ -299,6 +370,10 @@ export class Game {
       if (this.state !== 'playing') return; // 剛開啟對話或製作介面
       if (this.input.consume('Tab') || this.input.consume('KeyC') || this.input.consume('KeyI')) {
         this.openMenu();
+        return;
+      }
+      if (this.input.consume('KeyM')) {
+        this.openOverlay('map');
         return;
       }
       if (this.player.dead) this.beginEnding('dead', 1.8);
@@ -312,20 +387,12 @@ export class Game {
   }
 
   updateBossRespawn(dt) {
-    const b = this.boss;
-    if (b.alive) return;
-    b.deadTime += dt;
-    const far = Math.hypot(this.player.pos.x - b.spawn.x, this.player.pos.z - b.spawn.z) > 25;
-    if (b.deadTime > BOSS.respawnTime && far) b.reset();
-  }
-
-  updateFire() {
-    const f = this.world.fire;
-    const t = performance.now() / 1000;
-    const k = 1 + Math.sin(t * 13) * 0.08 + Math.sin(t * 7.3) * 0.06;
-    f.light.intensity = 6 * k;
-    f.flame.scale.set(1, k, 1);
-    f.flame2.scale.set(1, 2 - k, 1);
+    for (const b of this.bosses) {
+      if (b.alive) continue;
+      b.deadTime += dt;
+      const far = Math.hypot(this.player.pos.x - b.spawn.x, this.player.pos.z - b.spawn.z) > 40;
+      if (b.deadTime > b.cfg.respawnTime && far) b.reset();
+    }
   }
 
   // ---------- HUD ----------

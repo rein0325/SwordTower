@@ -41,10 +41,10 @@ export class ProgressionSystem {
 
     // BOSS：首殺掉落固定詞條武器，之後掉落精良（rare）以上的隨機裝備
     if (e.isBoss) {
-      const first = !this.char.flags.bossDefeated;
-      this.char.flags.bossDefeated = true;
-      g.loot.spawn(e.pos, first ? makeUnique(BOSS.firstKillDrop) : rollItem(BOSS.level, 'rare'));
-      if (first) g.events.emit('bossFirstKill', e);
+      const first = !this.char.flags[cfg.flag];
+      this.char.flags[cfg.flag] = true;
+      g.loot.spawn(e.pos, first ? makeUnique(cfg.firstKillDrop) : rollItem(cfg.level, 'rare'));
+      if (first) g.events.emit(cfg.firstKillEvent, e);
       else g.effects.banner('樓層守衛 擊破！', 'victory', 1.8);
     }
     g.events.emit('progress');

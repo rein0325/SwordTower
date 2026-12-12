@@ -4,18 +4,26 @@ import { buildGolem, HIP } from './bossModel.js';
 import { angleLerp, lerp } from '../utils/math.js';
 
 
+/**
+ * BOSS（共用一套 AI）：cfg 是 config.js 的 BOSS / LORD，build 是模型建構函式。
+ * 招式：swipe 橫掃、slam 重擊、charge 衝撞，以及 spin 迴旋斬、leap 躍斬（cfg.attacks 有才會用）。
+ */
 export class Boss {
-  constructor(scene, spawn) {
-    this.cfg = BOSS;
-    this.name = BOSS.name;
-    this.typeId = 'boss';
-    this.level = BOSS.level;
+  constructor(scene, spawn, cfg = BOSS, build = buildGolem) {
+    this.cfg = cfg;
+    this.name = cfg.name;
+    this.typeId = cfg.id;
+    this.level = cfg.level;
     this.isBoss = true;
-    this.radius = BOSS.radius;
-    this.hitHeight = 2.4;
+    this.radius = cfg.radius;
+    this.hitHeight = cfg.hitHeight || 2.4;
     this.spawn = new THREE.Vector3(...spawn);
     this.pos = this.spawn.clone();
-    this.model = buildGolem();
+    this.model = build();
+    this.hip = this.model.hip ?? HIP;
+    this.leapFrom = new THREE.Vector3();
+    this.spinAngle = 0;
+    this.airY = 0;
     scene.add(this.model.root);
 
     // 重擊落點警示圈
@@ -24,7 +32,7 @@ export class Boss {
       new THREE.MeshBasicMaterial({ color: '#ff3b3b', transparent: true, opacity: 0, depthWrite: false })
     );
     this.indicator.rotation.x = -Math.PI / 2;
-    this.indicator.scale.setScalar(BOSS.attacks.slam.radius);
+    this.indicator.scale.setScalar(cfg.attacks.slam.radius);
     scene.add(this.indicator);
     // 警示圈內由中心往外長的實心圓：長滿就是落下的瞬間
     this.indicatorFill = new THREE.Mesh(
@@ -42,7 +50,7 @@ export class Boss {
   reset() {
     this.pos.copy(this.spawn);
     this.facing = 0;
-    this.hp = BOSS.maxHp;
+    this.hp = this.cfg.maxHp;
     this.state = 'dormant';
     this.stateTime = 0;
     this.engaged = false;
@@ -55,12 +63,14 @@ export class Boss {
     this.indicatorFill.material.opacity = 0;
     this.poise = 0;
     this.poiseIdle = 0;
+    this.spinAngle = 0;
+    this.airY = 0;
     const m = this.model;
     m.root.visible = true;
     m.root.position.copy(this.pos);
     m.root.rotation.set(0, this.facing, 0);
     m.body.rotation.set(0, 0, 0);
-    m.body.position.y = HIP;
+    m.body.position.y = this.hip;
     m.armR.rotation.set(0, 0, 0);
     m.armL.rotation.set(0, 0, 0);
   }
@@ -79,7 +89,7 @@ export class Boss {
   }
 
   get speedMult() {
-    return this.phase2 ? BOSS.phase2.speedMult : 1;
+    return this.phase2 ? this.cfg.phase2.speedMult : 1;
   }
 
   engage(game) {
@@ -97,7 +107,7 @@ export class Boss {
     this.stateTime += dt;
     this.hitFlash -= dt;
     this.poiseIdle += dt;
-    if (this.poiseIdle > BOSS.poise.delay) this.poise = Math.max(0, this.poise - BOSS.poise.decay * dt);
+    if (this.poiseIdle > this.cfg.poise.delay) this.poise = Math.max(0, this.poise - this.cfg.poise.decay * dt);
     const p = game.player;
     const dx = p.pos.x - this.pos.x;
     const dz = p.pos.z - this.pos.z;
@@ -115,14 +125,14 @@ export class Boss {
       case 'dormant':
         pose.lean = 0.15;
         pose.headX = 0.3;
-        if (dist < BOSS.aggroRange && !p.dead) this.engage(game);
+        if (dist < this.cfg.aggroRange && !p.dead) this.engage(game);
         break;
       case 'return': {
         // 玩家逃進安全區或拉得太遠：走回廣場，回到原位後回滿血重置
         const hx = this.spawn.x - this.pos.x;
         const hz = this.spawn.z - this.pos.z;
-        this.facing = angleLerp(this.facing, Math.atan2(hx, hz), BOSS.turnSpeed * dt);
-        const sp = BOSS.speed * 1.4;
+        this.facing = angleLerp(this.facing, Math.atan2(hx, hz), this.cfg.turnSpeed * dt);
+        const sp = this.cfg.speed * 1.4;
         this.pos.x += Math.sin(this.facing) * sp * dt;
         this.pos.z += Math.cos(this.facing) * sp * dt;
         pose.walk = sp;
@@ -133,17 +143,17 @@ export class Boss {
         break;
       }
       case 'idle':
-        if (!p.dead) this.facing = angleLerp(this.facing, toward, BOSS.turnSpeed * dt);
+        if (!p.dead) this.facing = angleLerp(this.facing, toward, this.cfg.turnSpeed * dt);
         if (this.stateTime >= this.idleDur && !p.dead) this.chooseAction(dist);
         break;
       case 'approach': {
-        this.facing = angleLerp(this.facing, toward, BOSS.turnSpeed * dt);
-        const sp = BOSS.speed * this.speedMult;
+        this.facing = angleLerp(this.facing, toward, this.cfg.turnSpeed * dt);
+        const sp = this.cfg.speed * this.speedMult;
         this.pos.x += Math.sin(this.facing) * sp * dt;
         this.pos.z += Math.cos(this.facing) * sp * dt;
         pose.walk = sp;
-        if (dist <= 4.3) this.startAttack(Math.random() < 0.6 ? 'swipe' : 'slam');
-        else if (this.stateTime > 2.6) this.startAttack('charge');
+        if (dist <= 4.3) this.startAttack(this.pickClose());
+        else if (this.stateTime > 2.6) this.startAttack(this.cfg.attacks.leap && Math.random() < 0.5 ? 'leap' : 'charge');
         break;
       }
       case 'attack':
@@ -159,7 +169,7 @@ export class Boss {
         pose.lz = -0.5;
         pose.headX = 0.5;
         pose.eye = -1;
-        if (this.stateTime >= BOSS.staggerTime) {
+        if (this.stateTime >= this.cfg.staggerTime) {
           this.idleDur = 0.4;
           this.setState('idle');
         }
@@ -183,18 +193,28 @@ export class Boss {
   }
 
   chooseAction(dist) {
+    const A = this.cfg.attacks;
     if (dist > 8) {
-      if (Math.random() < 0.55) this.startAttack('charge');
+      const r = Math.random();
+      if (A.leap && r < 0.4) this.startAttack('leap');
+      else if (r < 0.55) this.startAttack('charge');
       else this.setState('approach');
     } else if (dist <= 4.6) {
-      this.startAttack(Math.random() < 0.6 ? 'swipe' : 'slam');
-    } else if (Math.random() < 0.35) this.startAttack('slam');
+      this.startAttack(this.pickClose());
+    } else if (Math.random() < 0.35) this.startAttack(A.leap && Math.random() < 0.5 ? 'leap' : 'slam');
     else this.setState('approach');
   }
 
+  /** 近身時選招：有迴旋斬的 BOSS（領主）暴怒後更常用 */
+  pickClose() {
+    const r = Math.random();
+    if (this.cfg.attacks.spin && r < (this.phase2 ? 0.4 : 0.25)) return 'spin';
+    return Math.random() < 0.6 ? 'swipe' : 'slam';
+  }
+
   startAttack(type) {
-    const cfg = BOSS.attacks[type];
-    const windup = cfg.windup * (this.phase2 ? BOSS.phase2.windupMult : 1);
+    const cfg = this.cfg.attacks[type];
+    const windup = cfg.windup * (this.phase2 ? this.cfg.phase2.windupMult : 1);
     this.atk = { type, cfg, windup, hit: false, flashed: false, impact: false };
     this.setState('attack');
   }
@@ -210,7 +230,7 @@ export class Boss {
 
     // 眼睛紅光：攻擊命中前固定時間閃爍，作為格檔提示
     const hitAt = windup;
-    if (t >= hitAt - BOSS.flashLead && t < hitAt + 0.1) {
+    if (t >= hitAt - this.cfg.flashLead && t < hitAt + 0.1) {
       pose.eye = 1;
       if (!a.flashed) {
         a.flashed = true;
@@ -223,7 +243,7 @@ export class Boss {
     } else if (t < hitAt) pose.eye = 0.25;
 
     if (a.type === 'swipe') {
-      if (t < windup - 0.25) this.facing = angleLerp(this.facing, toward, BOSS.turnSpeed * 1.3 * dt);
+      if (t < windup - 0.25) this.facing = angleLerp(this.facing, toward, this.cfg.turnSpeed * 1.3 * dt);
       if (t < windup) {
         const k = t / windup;
         Object.assign(pose, { rx: -1.3, ry: -1.9 * k, rz: 0, twist: -0.5 * k, lean: -0.05 });
@@ -245,16 +265,17 @@ export class Boss {
       if (this.state === 'attack' && t >= windup + cfg.active + cfg.recover) this.endAttack();
     } else if (a.type === 'slam') {
       if (t < windup - 0.5) {
-        this.facing = angleLerp(this.facing, toward, BOSS.turnSpeed * dt);
+        this.facing = angleLerp(this.facing, toward, this.cfg.turnSpeed * dt);
       }
       this.slamPoint.set(this.pos.x + fwdX * cfg.offset, 0.05, this.pos.z + fwdZ * cfg.offset);
       if (t < windup) {
         const k = Math.min(1, t / (windup * 0.7));
         Object.assign(pose, { rx: -3.0 * k, lx: -3.0 * k, ry: 0, ly: 0, rz: 0.15, lz: -0.15, lean: -0.25 * k, rate: 7 });
         this.indicator.position.copy(this.slamPoint);
+        this.indicator.scale.setScalar(cfg.radius);
         this.indicator.material.opacity = 0.15 + 0.5 * (t / windup) + (pose.eye === 1 ? Math.sin(t * 40) * 0.15 : 0);
         this.indicatorFill.position.set(this.slamPoint.x, 0.04, this.slamPoint.z);
-        this.indicatorFill.scale.setScalar(Math.max(0.01, BOSS.attacks.slam.radius * (t / windup)));
+        this.indicatorFill.scale.setScalar(Math.max(0.01, this.cfg.attacks.slam.radius * (t / windup)));
         this.indicatorFill.material.opacity = 0.22;
       } else if (t < windup + cfg.active) {
         Object.assign(pose, { rx: -0.9, lx: -0.9, rz: 0.1, lz: -0.1, lean: 0.45, y: -0.3, rate: 35 });
@@ -277,7 +298,7 @@ export class Boss {
       if (this.state === 'attack' && t >= windup + cfg.active + cfg.recover) this.endAttack();
     } else if (a.type === 'charge') {
       if (t < windup) {
-        this.facing = angleLerp(this.facing, toward, BOSS.turnSpeed * 1.5 * dt);
+        this.facing = angleLerp(this.facing, toward, this.cfg.turnSpeed * 1.5 * dt);
         Object.assign(pose, { lean: 0.45 * Math.min(1, t * 3), rx: 0.9, lx: 0.9, y: -0.25, rate: 8 });
         this.chargeDir.set(Math.sin(this.facing), 0, Math.cos(this.facing));
       } else if (t < windup + cfg.dash) {
@@ -301,14 +322,99 @@ export class Boss {
         Object.assign(pose, { lean: 0.2, rate: 3 });
       }
       if (this.state === 'attack' && t >= windup + cfg.dash + cfg.recover) this.endAttack();
+    } else if (a.type === 'spin') {
+      // 迴旋斬：腳下出現警示圈，刀往後拉蓄力，然後原地轉兩圈；不能格檔，要跳開或衝刺閃過
+      if (t < windup) {
+        const k = Math.min(1, t / (windup * 0.6));
+        if (t < windup - 0.3) this.facing = angleLerp(this.facing, toward, this.cfg.turnSpeed * dt);
+        Object.assign(pose, { rx: -1.4, ry: -1.6 * k, rz: 0, lx: -0.6, twist: -0.8 * k, lean: 0.1, y: -0.35 * k, rate: 8 });
+        this.indicator.position.set(this.pos.x, 0.05, this.pos.z);
+        this.indicator.scale.setScalar(cfg.radius);
+        this.indicator.material.opacity = 0.15 + 0.5 * (t / windup) + (pose.eye === 1 ? Math.sin(t * 40) * 0.15 : 0);
+        this.indicatorFill.position.set(this.pos.x, 0.04, this.pos.z);
+        this.indicatorFill.scale.setScalar(Math.max(0.01, cfg.radius * (t / windup)));
+        this.indicatorFill.material.opacity = 0.22;
+      } else if (t < windup + cfg.active) {
+        Object.assign(pose, { rx: -1.45, ry: 0.6, rz: 0, lx: -0.4, twist: 0.3, lean: 0.05, y: -0.25, rate: 30 });
+        this.spinAngle = ((t - windup) / cfg.active) * Math.PI * 4;
+        if (!a.impact) {
+          a.impact = true;
+          this.indicator.material.opacity = 0;
+          this.indicatorFill.material.opacity = 0;
+          game.effects.ring(new THREE.Vector3(this.pos.x, 0.1, this.pos.z), '#ffb070', cfg.radius, 0.4);
+          game.audio.swing(true);
+          game.camera.shake(0.4);
+        }
+        if (!a.hit && dist - p.radius <= cfg.radius) {
+          a.hit = true;
+          game.combat.enemyAttackPlayer(this, { damage: cfg.damage, guardable: false, knock: 11 });
+        }
+      } else {
+        this.spinAngle = 0;
+        Object.assign(pose, { rx: -0.6, ry: 0.4, lean: 0.25, y: -0.2, rate: 4 });
+      }
+      if (this.state === 'attack' && t >= windup + cfg.active + cfg.recover) this.endAttack();
+    } else if (a.type === 'leap') {
+      // 躍斬：蹲低蓄力 → 鎖定玩家位置跳起（落點出現警示圈）→ 落地重劈；不能格檔
+      const takeoff = windup - cfg.air;
+      if (t < takeoff) {
+        this.facing = angleLerp(this.facing, toward, this.cfg.turnSpeed * 1.4 * dt);
+        const k = Math.min(1, t / takeoff);
+        Object.assign(pose, { rx: 0.7, lx: 0.7, lean: 0.35 * k, y: -0.6 * k, rate: 8 });
+        // 落點跟著玩家移動，起跳瞬間固定
+        const d = Math.min(cfg.maxDist, Math.max(0, dist - 1.5));
+        this.slamPoint.set(this.pos.x + Math.sin(toward) * d, 0.05, this.pos.z + Math.cos(toward) * d);
+        this.leapFrom.copy(this.pos);
+      } else if (t < windup) {
+        const k = (t - takeoff) / cfg.air;
+        this.pos.x = lerp(this.leapFrom.x, this.slamPoint.x, k);
+        this.pos.z = lerp(this.leapFrom.z, this.slamPoint.z, k);
+        this.airY = Math.sin(Math.PI * k) * cfg.height;
+        Object.assign(pose, { rx: -3.0, lx: -2.6, lean: -0.2, y: 0, rate: 10 });
+      }
+      if (t < windup) {
+        this.indicator.position.copy(this.slamPoint);
+        this.indicator.scale.setScalar(cfg.radius);
+        this.indicator.material.opacity = 0.15 + 0.5 * (t / windup) + (pose.eye === 1 ? Math.sin(t * 40) * 0.15 : 0);
+        this.indicatorFill.position.set(this.slamPoint.x, 0.04, this.slamPoint.z);
+        this.indicatorFill.scale.setScalar(Math.max(0.01, cfg.radius * (t / windup)));
+        this.indicatorFill.material.opacity = 0.22;
+      } else if (t < windup + cfg.active) {
+        this.airY = 0;
+        Object.assign(pose, { rx: -0.8, lx: -0.6, lean: 0.5, y: -0.45, rate: 35 });
+        if (!a.impact) {
+          a.impact = true;
+          this.indicator.material.opacity = 0;
+          this.indicatorFill.material.opacity = 0;
+          game.effects.ring(this.slamPoint, '#ffb070', cfg.radius, 0.5);
+          game.effects.sparks(this.slamPoint.clone().setY(0.4), '#c9a27a', 34, 8);
+          game.camera.shake(0.8);
+          game.audio.slam();
+          const d = Math.hypot(p.pos.x - this.slamPoint.x, p.pos.z - this.slamPoint.z);
+          if (d - p.radius <= cfg.radius) {
+            game.combat.enemyAttackPlayer(this, { damage: cfg.damage, guardable: false, knock: 12, from: this.slamPoint });
+          }
+        }
+      } else {
+        Object.assign(pose, { rx: -0.8, lx: -0.6, lean: 0.4, y: -0.35, rate: 3 });
+      }
+      if (this.state === 'attack' && t >= windup + cfg.active + cfg.recover) this.endAttack();
     }
   }
 
   endAttack() {
+    const prev = this.atk?.type;
     this.atk = null;
+    this.spinAngle = 0;
+    this.airY = 0;
+    // 領主暴怒後：橫掃之後有一半機率直接接迴旋斬
+    if (this.phase2 && prev === 'swipe' && this.cfg.attacks.spin && Math.random() < 0.5) {
+      this.startAttack('spin');
+      return;
+    }
     this.indicator.material.opacity = 0;
     this.indicatorFill.material.opacity = 0;
-    const [lo, hi] = BOSS.idleTime;
+    const [lo, hi] = this.cfg.idleTime;
     this.idleDur = (lo + Math.random() * (hi - lo)) * (this.phase2 ? 0.7 : 1);
     this.setState('idle');
   }
@@ -324,7 +430,7 @@ export class Boss {
     m.armL.rotation.z = lerp(m.armL.rotation.z, pose.lz, r);
     m.body.rotation.x = lerp(m.body.rotation.x, pose.lean, r);
     m.body.rotation.y = lerp(m.body.rotation.y, pose.twist, r);
-    m.body.position.y = lerp(m.body.position.y, HIP + pose.y, r);
+    m.body.position.y = lerp(m.body.position.y, this.hip + pose.y, r);
     m.head.rotation.x = lerp(m.head.rotation.x, pose.headX, 6 * dt);
 
     if (pose.walk > 0) {
@@ -352,15 +458,18 @@ export class Boss {
       m.glowMat.opacity = this.phase2 ? 0.35 : eye * 0.5;
       m.glows.forEach((g) => g.scale.setScalar(1));
     }
-    m.core.rotation.y += dt * 2;
-    m.core.material.color.set(this.phase2 ? '#ff6b6b' : '#7fe3ff');
+    if (m.core) {
+      m.core.rotation.y += dt * 2;
+      m.core.material.color.set(this.phase2 ? '#ff6b6b' : '#7fe3ff');
+    }
 
     const flash = this.hitFlash > 0 ? 0.6 : 0;
     for (const mat of m.mats) mat.emissive.setRGB(flash, flash, flash);
 
     m.root.position.x = this.pos.x;
     m.root.position.z = this.pos.z;
-    m.root.rotation.y = this.facing;
+    m.root.rotation.y = this.facing + this.spinAngle;
+    if (this.state !== 'dead') m.root.position.y = this.airY;
   }
 
   takeDamage(dmg, dir, knockback, game) {
@@ -371,20 +480,22 @@ export class Boss {
     if (this.state !== 'stagger' && this.hp > 0) {
       this.poise += dmg;
       this.poiseIdle = 0;
-      if (this.poise >= BOSS.poise.max) {
+      if (this.poise >= this.cfg.poise.max) {
         this.stagger();
-        game.effects.banner('守衛失去平衡！', 'parry', 0.9);
+        game.effects.banner(`${this.cfg.short}失去平衡！`, 'parry', 0.9);
         game.camera.shake(0.5);
       }
     }
-    if (!this.phase2 && this.hp > 0 && this.hp <= BOSS.maxHp * BOSS.phase2.hpRatio) {
+    if (!this.phase2 && this.hp > 0 && this.hp <= this.cfg.maxHp * this.cfg.phase2.hpRatio) {
       this.phase2 = true;
-      game.effects.banner('守衛暴怒！攻擊變快了', 'warn');
+      game.effects.banner(this.cfg.enrageText || `${this.cfg.short}暴怒！攻擊變快了`, 'warn');
       game.audio.roar();
       game.camera.shake(0.6);
     }
     if (this.hp <= 0) {
       this.atk = null;
+      this.spinAngle = 0;
+      this.airY = 0;
       this.indicator.material.opacity = 0;
       this.indicatorFill.material.opacity = 0;
       this.setState('dead');
@@ -395,6 +506,8 @@ export class Boss {
 
   stagger() {
     this.atk = null;
+    this.spinAngle = 0;
+    this.airY = 0;
     this.poise = 0;
     this.indicator.material.opacity = 0;
     this.indicatorFill.material.opacity = 0;
@@ -417,20 +530,20 @@ export class Boss {
       game.effects.overlay.appendChild(this.bar);
     }
     const show = this.engaged && this.alive && game.state !== 'title';
-    const sp = show ? game.effects.project(this.pos.x, 4.7, this.pos.z) : null;
+    const sp = show ? game.effects.project(this.pos.x, this.cfg.barHeight || 4.7, this.pos.z) : null;
     if (!sp) {
       this.bar.style.display = 'none';
       return;
     }
     this.bar.style.display = 'block';
     this.bar.style.transform = `translate(${sp.x}px, ${sp.y}px) translate(-50%, -100%)`;
-    const pct = `${(this.hp / BOSS.maxHp) * 100}%`;
+    const pct = `${(this.hp / this.cfg.maxHp) * 100}%`;
     if (this.barFill.style.width !== pct) {
       this.barFill.style.width = pct;
       this.barTrail.style.width = pct; // CSS transition 讓殘血延遲退下
     }
     const staggered = this.isStaggered();
-    this.barPoise.style.width = `${staggered ? 100 : Math.min(100, (this.poise / BOSS.poise.max) * 100)}%`;
+    this.barPoise.style.width = `${staggered ? 100 : Math.min(100, (this.poise / this.cfg.poise.max) * 100)}%`;
     this.bar.classList.toggle('enraged', this.phase2);
     this.bar.classList.toggle('staggered', staggered);
     const tag = staggered ? '倒地中' : this.phase2 ? '暴怒' : '';

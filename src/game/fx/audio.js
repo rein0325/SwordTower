@@ -104,4 +104,31 @@ export class Sfx {
   victory() {
     [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.5, 'triangle', 0.2, null, i * 0.14));
   }
+
+  // ---- 登入演出「登塔同步」 ----
+  /** 心跳 */
+  bootPulse() {
+    this.tone(58, 0.32, 'sine', 0.55, 38);
+    this.tone(52, 0.26, 'sine', 0.4, 36, 0.18);
+  }
+  /** 塔的第 i 層亮起：五聲音階往上爬 */
+  bootStep(i) {
+    const semis = [0, 2, 4, 7, 9, 12, 14, 16];
+    this.tone(392 * 2 ** (semis[i % semis.length] / 12), 0.4, 'triangle', 0.13);
+  }
+  /** 系統檢查通過的短嗶聲 */
+  bootCheck() {
+    this.tone(1320, 0.06, 'square', 0.05);
+    this.tone(1760, 0.08, 'square', 0.04, null, 0.07);
+  }
+  /** 往上衝刺的風聲 */
+  bootRush() {
+    this.noise(1.3, 0.28, 700, 'bandpass', 0.5);
+    this.tone(110, 1.2, 'sawtooth', 0.05, 880);
+  }
+  /** 白光散開的和弦 */
+  bootChord() {
+    [392, 494, 587, 784, 988].forEach((f, i) => this.tone(f, 2.2, 'triangle', 0.1, null, i * 0.05));
+    this.noise(0.6, 0.15, 3000, 'highpass', 0.7);
+  }
 }

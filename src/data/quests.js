@@ -1,4 +1,7 @@
 // 任務與 NPC 資料
+import { START_TOWN } from './worldMap.js';
+
+const town = (dx, dz) => [START_TOWN.x + dx, 0, START_TOWN.z + dz]; // 起始之鎮中心為原點
 // objective.kind: kill（target 可為 boar_any / boar / rockboar / boss）或 collect（target 為材料 id）
 // reward：exp / item（UNIQUE_ITEMS id）/ potionsMax / consumables（{ 消耗品 id: 數量 }）
 
@@ -8,21 +11,21 @@ export const QUESTS = {
     type: 'main',
     name: '暴躁的野豬',
     giver: 'guide',
-    desc: '最近營地附近的野豬變得很暴躁，連商隊都不敢經過。幫我清理一下吧。',
+    desc: '最近城外的野豬變得很暴躁，連商隊都不敢出城。幫我清理一下吧。',
     objective: { kind: 'kill', target: 'boar_any', count: 6, label: '討伐野豬' },
     reward: { exp: 80, item: 'guide_coat' },
-    completeText: '做得好！這件外套是我以前穿的，送給你吧。接下來……就是北方的守衛了。',
+    completeText: '做得好！這件外套是我以前穿的，送給你吧。接下來……就是東北方的守衛了。',
   },
   main2: {
     id: 'main2',
     type: 'main',
-    name: '石柱廣場的守衛',
+    name: '苔岩廣場的守衛',
     giver: 'guide',
     requires: 'main1',
-    desc: '北方石柱廣場的苔岩守衛擋住了通往第二層的階梯。它的眼睛閃紅光時，就是格檔的時機。雙手高舉的重擊擋不住，記得閃開。',
+    desc: '沿著東北的大路走到山腳，苔岩守衛守在礦坑隧道前。打倒它，隧道的柵欄才會打開。它的眼睛閃紅光時，就是格檔的時機；雙手高舉的重擊擋不住，記得衝刺閃開。',
     objective: { kind: 'kill', target: 'boss', count: 1, label: '擊敗苔岩守衛' },
     reward: { exp: 300 },
-    completeText: '你真的辦到了！通往第二層的階梯已經出現了……不過那是下一段冒險的事了。',
+    completeText: '你真的辦到了！隧道已經打開，穿過礦坑就是礦工小鎮和東北高地，遠方那座高塔就是迷宮。',
   },
   side1: {
     id: 'side1',
@@ -62,15 +65,15 @@ export const NPCS = [
   {
     id: 'guide',
     name: '嚮導 艾琳',
-    pos: [-3.2, 0, 25.5],
+    pos: town(6, 20),
     look: { style: 'guide', coat: '#a8413a', coatDark: '#7d2f2a', pants: '#5a3a30', hair: '#3a2a20', eyes: '#3d5fa0' },
-    greeting: '冒險者，歡迎來到第一層的營地。往北走就是石柱廣場，那裡守著通往上層的階梯。',
+    greeting: '冒險者，歡迎來到起始之鎮。出了北門或東門往東北走，就能看到山腳下的苔岩廣場；山的另一頭，就是那座高塔。',
     quests: ['main1', 'main2', 'side2'],
   },
   {
     id: 'alchemist',
     name: '藥師 托瑪',
-    pos: [4.2, 0, 26.5],
+    pos: town(30, 38),
     look: { style: 'alchemist', coat: '#5b7f3a', coatDark: '#41602a', pants: '#41602a', hair: '#e8e0d0', eyes: '#3a6a5a' },
     greeting: '受傷了嗎？在我這裡休息一下吧，我也能幫你把藥水補滿。',
     quests: ['side3', 'side1'],

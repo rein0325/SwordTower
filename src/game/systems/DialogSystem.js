@@ -43,6 +43,7 @@ export class DialogSystem {
   /** UI 點選選項時呼叫 */
   action(opt) {
     const g = this.game;
+    if (this.current?.handler) return this.current.handler(opt); // 非 NPC 的選單（例如傳送石）
     const npc = g.npcs.find((n) => n.id === this.current?.npcId);
     if (!npc || opt.kind === 'close') return g.resume();
     const q = opt.questId ? QUESTS[opt.questId] : null;

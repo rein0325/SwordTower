@@ -53,7 +53,7 @@ export function buildVrmPlayerModel(vrm) {
   const bone = (name) => vrm.humanoid.getNormalizedBoneNode(name);
 
   const root = new THREE.Group();
-  const body = new THREE.Group(); // 翻滾、轉身、蹲低都轉這一層（和程式人物相同）
+  const body = new THREE.Group(); // 轉身、前傾、蹲低都轉這一層（和程式人物相同）
   body.position.y = BODY_PIVOT;
   root.add(body);
   // 依 T-pose 外框縮放、腳底對齊地面（先量再放進階層，免得算到 body 的高度）

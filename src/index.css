@@ -100,6 +100,7 @@ body,
 .banner-parry { color: #ffe27a; text-shadow: 0 3px 0 #6a4b00, 0 0 24px #ffd24d; }
 .banner-warn { color: #ff8a6b; font-size: 34px; }
 .banner-boss { color: #e7f2ff; font-size: 38px; }
+.banner-zone { color: #f4f8ff; font-size: 34px; letter-spacing: 6px; text-shadow: 0 3px 0 #1c2a3a, 0 0 18px #6fb8ff; }
 .banner-victory { color: #ffe27a; font-size: 52px; }
 
 /* ---------- HUD ---------- */
@@ -742,8 +743,8 @@ kbd {
   position: absolute;
   right: 22px;
   top: 18px;
-  width: 150px;
-  height: 150px;
+  width: 170px;
+  height: 170px;
   border-radius: 50%;
   border: 2px solid var(--anime-line);
   box-shadow: 0 0 0 3px #12203a99, 0 4px 12px #0008;
@@ -752,6 +753,14 @@ kbd {
 }
 .minimap canvas { display: block; width: 100%; height: 100%; border-radius: 50%; }
 .minimap.compact { transform: scale(0.62); opacity: 0.75; }
+.minimap-zone { position: absolute; left: 50%; bottom: -22px; transform: translateX(-50%); white-space: nowrap; font-size: 13px; font-weight: 700; color: #f4f8ff; text-shadow: 0 1px 3px #000c; }
+.worldmap-screen { background: rgba(8, 12, 20, 0.72); }
+.worldmap-box { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.worldmap-box canvas { width: min(640px, 80vh); height: min(640px, 80vh); border-radius: 50%; box-shadow: 0 0 0 3px #e8dcc2, 0 10px 40px #000a; }
+.worldmap-title { color: #f4f8ff; font-size: 22px; font-weight: 800; letter-spacing: 2px; }
+.worldmap-title span { margin-left: 12px; font-size: 15px; color: #9fd8ff; }
+.worldmap-hint { color: #cfd8e6; font-size: 13px; }
+.wm-wp { display: inline-block; width: 9px; height: 9px; background: #7fd8ff; transform: rotate(45deg); margin-right: 4px; }
 
 /* 技能欄：右下，Q 圓形快捷欄＋R T F G 菱形 */
 .hud-skills {
@@ -837,4 +846,117 @@ kbd {
   background: rgba(255, 255, 255, 0.85);
   box-shadow: 0 0 0 1.5px rgba(20, 24, 32, 0.55);
   pointer-events: none;
+}
+
+/* ---------- 登入演出「登塔同步」（ui/BootSequence.jsx） ---------- */
+.boot-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: #060a15;
+  cursor: default;
+  user-select: none;
+}
+.boot-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.boot-log {
+  position: absolute;
+  left: 8vw;
+  top: 50%;
+  transform: translateY(-50%);
+  font-family: 'Consolas', 'Microsoft JhengHei', monospace;
+  color: #bfe9ff;
+  font-size: 15px;
+  letter-spacing: 0.12em;
+  text-shadow: 0 0 8px #6fd3ff88;
+}
+.boot-line {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 260px;
+  margin: 10px 0;
+  padding-left: 10px;
+  border-left: 2px solid #6fd3ff;
+  animation: boot-in 0.25s ease-out;
+}
+.boot-line span {
+  margin-left: auto;
+  color: #8fb6cc;
+}
+.boot-line span.ok {
+  color: var(--anime-gold, #ffd76a);
+}
+.boot-name form {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+.boot-name input {
+  width: 150px;
+  background: #0d1a33;
+  border: 1px solid #6fd3ff;
+  color: #fff;
+  font: inherit;
+  padding: 4px 8px;
+  outline: none;
+  box-shadow: 0 0 10px #6fd3ff55;
+}
+.boot-name button {
+  background: #6fd3ff;
+  border: none;
+  color: #0b1830;
+  font: inherit;
+  font-weight: bold;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.boot-welcome {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  text-shadow: 0 2px 0 #12203a, 0 0 18px #12203a99;
+}
+.boot-welcome h1 {
+  margin: 10px 0;
+  font-size: clamp(36px, 6vw, 72px);
+  letter-spacing: 0.18em;
+}
+.boot-sub {
+  font-size: 15px;
+  letter-spacing: 0.3em;
+  color: #fff8d8;
+}
+.boot-floor {
+  font-size: 20px;
+  letter-spacing: 0.4em;
+}
+.boot-enter {
+  margin-top: 48px;
+  font-size: 14px;
+  letter-spacing: 0.25em;
+  animation: boot-blink 1.4s ease-in-out infinite;
+}
+.boot-skip {
+  position: absolute;
+  right: 24px;
+  bottom: 20px;
+  color: #ffffff66;
+  font-size: 12px;
+  letter-spacing: 0.15em;
+}
+@keyframes boot-in {
+  from { opacity: 0; transform: translateX(-12px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes boot-blink {
+  50% { opacity: 0.35; }
 }

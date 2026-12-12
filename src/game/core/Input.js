@@ -9,6 +9,8 @@ export class Input {
     this.mdy = 0;
 
     this.onKeyDown = (e) => {
+      // 在輸入框打字（例如登入演出輸入名字）時不當成遊戲操作
+      if (e.target instanceof HTMLElement && e.target.matches('input, textarea')) return;
       if (['Space', 'Tab'].includes(e.code)) e.preventDefault();
       if (!e.repeat) this.pressed.set(e.code, performance.now());
       this.keys.add(e.code);

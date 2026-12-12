@@ -78,6 +78,7 @@ export const UNIQUE_ITEMS = {
   starter_sword: { name: '練習用單手劍', slot: 'weapon', rarity: 'common', stats: { atk: 3 }, desc: '營地借給新手冒險者的劍。' },
   guide_coat: { name: '嚮導的旅行外套', slot: 'armor', rarity: 'rare', stats: { def: 9, hp: 30, stamina: 10 }, desc: '嚮導艾琳年輕時穿過的外套，口袋裡還有一張舊地圖。' },
   wind_charm: { name: '疾風護符', slot: 'accessory', rarity: 'rare', stats: { aspd: 0.1, crit: 0.04 }, desc: '掛在身上時，揮劍好像變輕了。' },
+  rustfang: { name: '鏽牙', slot: 'weapon', rarity: 'legendary', stats: { atk: 46, crit: 0.08, critDmg: 0.45, hp: 60 }, desc: '鏽牙領主葛倫多的鋸齒大刀重新鍛打而成，刀背的鏽紋怎麼磨都磨不掉。' },
   moss_blade: { name: '苔岩之刃', slot: 'weapon', rarity: 'epic', stats: { atk: 24, crit: 0.06, critDmg: 0.3 }, desc: '以守衛核心碎片製成的劍，劍身是帶著苔紋的翠綠岩石。' },
 };
 
@@ -85,6 +86,9 @@ export const MATERIALS = {
   // 怪物掉落
   tallow: { name: '野豬獸脂', color: '#f0d9a8', desc: '熬過的野豬油脂，是藥膏的基底，也能保養護甲皮革。' },
   shard: { name: '岩甲碎片', color: '#d8c39a', desc: '從岩甲野豬背上剝落的硬甲，可以用來鍛造胸甲。' },
+  fang: { name: '狼牙', color: '#f3ead8', desc: '野狼的尖牙，磨利後可以鑲在武器上。' },
+  pelt: { name: '狼皮', color: '#9a8f82', desc: '厚實的狼皮，能做成保暖的皮甲。' },
+  badge: { name: '狗頭人徽章', color: '#e0b23a', desc: '狗頭人身上別著的銅徽章，似乎代表牠們的階級。' },
   // 採集
   herb: { name: '藥草', color: '#8fdc6a', desc: '常見的藥草，製藥和料理的基本材料。' },
   berry: { name: '野莓', color: '#ff7fa8', desc: '酸甜的野莓，可以做成派。' },

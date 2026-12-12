@@ -101,7 +101,7 @@ export class CombatSystem {
     damage = this.reduceDamage(damage);
 
     if (p.isInvulnerable()) {
-      if (p.state === 'dodge') g.effects.damageNumber(textPos, '閃避', 'miss');
+      if (p.state === 'dash') g.effects.damageNumber(textPos, '閃避', 'miss');
       return 'dodged';
     }
 

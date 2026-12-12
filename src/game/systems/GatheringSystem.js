@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WORLD } from '../../data/config.js';
+import { placements } from '../world/placements.js';
 import { MATERIALS } from '../../data/items.js';
 import { GatherNode } from '../entities/GatherNode.js';
 
@@ -7,7 +7,7 @@ const randInt = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 
 /**
  * 採集類生活技能：採集（藥草叢）、挖礦（礦脈）、釣魚（池塘）。
- * - 採集／挖礦：站著讀條，時間到就收穫；移動、攻擊、翻滾或被打都會中斷
+ * - 採集／挖礦：站著讀條，時間到就收穫；移動、攻擊、衝刺或被打都會中斷
  * - 釣魚：拋竿後等待上鉤，「！」出現時在時限內按 E 收竿；太早按會把魚嚇跑
  * 玩家在進行時處於 'work' 狀態（Player.workKind = 熟練度 id，動畫依此切換）。
  * 收穫的材料進 game.char.materials，熟練度交給 ProficiencySystem。
@@ -15,7 +15,7 @@ const randInt = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 export class GatheringSystem {
   constructor(game) {
     this.game = game;
-    this.nodes = WORLD.gatherNodes.map(([type, pos]) => new GatherNode(game.scene, type, pos, game.world.obstacles));
+    this.nodes = placements().gatherNodes.map(([type, pos, opts]) => new GatherNode(game.scene, type, pos, game.collision, opts));
     this.active = null; // { node, kind, t, time } 或釣魚 { node, kind:'fishing', phase:'wait'|'bite', t, waitTime, window }
     this.buildFishingLine(game.scene);
   }
@@ -90,12 +90,17 @@ export class GatheringSystem {
   }
 
   update(dt) {
-    for (const n of this.nodes) n.update(dt);
+    // 遠的採集點不畫（大地圖上有幾百個）
+    const p = this.game.player.pos;
+    for (const n of this.nodes) {
+      n.update(dt);
+      n.model.root.visible = Math.abs(n.pos.x - p.x) < 220 && Math.abs(n.pos.z - p.z) < 220;
+    }
     const a = this.active;
     this.updateFishingLine(a);
     if (!a || dt <= 0) return;
     const g = this.game;
-    // 被打、翻滾、攻擊等讓玩家離開 work 狀態 → 中斷
+    // 被打、衝刺、攻擊等讓玩家離開 work 狀態 → 中斷
     if (g.player.state !== 'work') return this.cancel(`${a.node.cfg.verb}中斷了`);
     a.t += dt;
     if (a.kind === 'fishing') this.updateFishing(a);

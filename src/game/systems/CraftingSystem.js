@@ -1,4 +1,4 @@
-import { WORLD } from '../../data/config.js';
+import { placements } from '../world/placements.js';
 import { MATERIALS, RARITY, CRAFT_BASES, craftItem } from '../../data/items.js';
 import { CONSUMABLES } from '../../data/consumables.js';
 import { RECIPES, SALVAGE } from '../../data/recipes.js';
@@ -14,7 +14,7 @@ import { CraftStation } from '../entities/CraftStation.js';
 export class CraftingSystem {
   constructor(game) {
     this.game = game;
-    this.stations = WORLD.stations.map(([type, pos]) => new CraftStation(game.scene, type, pos, game.world.obstacles));
+    this.stations = placements().stations.map(([type, pos]) => new CraftStation(game.scene, type, pos, game.collision));
     this.station = null; // 開啟中的設施
     this.lastResult = null; // { text, color }
   }

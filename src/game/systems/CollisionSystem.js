@@ -1,9 +1,71 @@
-import { WORLD } from '../../data/config.js';
+import { MAP_RADIUS } from '../../data/worldMap.js';
 
-/** 圓形碰撞：障礙物、NPC、安全區、地圖邊界、角色互推 */
+const CELL = 16; // 空間格子大小（公尺）
+
+/**
+ * 碰撞：
+ * - 圓形障礙物（樹、石頭、柱子）與線段牆（城牆、房屋、迷宮牆），放進空間格子只檢查附近的
+ * - 地形限制（山脈只能走隧道、護城河只能走橋）：world.constraints，每個是 (body) => void
+ * - NPC、安全區、地圖邊界、角色互推
+ *
+ * 障礙物格式：圓 { x, z, r, h? }；牆 { ax, az, bx, bz, r, h?, off? }
+ * h：頂部高度，跳得上去就能站（groundAt）；off = true 時暫時不擋（例如打開的柵欄）。
+ */
 export class CollisionSystem {
   constructor(game) {
     this.game = game;
+    this.grid = new Map();
+    for (const o of game.world.obstacles) this.add(o);
+  }
+
+  key(cx, cz) {
+    return cx * 100003 + cz;
+  }
+
+  /** 加入障礙物（圓或線段），之後也可以動態加入 */
+  add(o) {
+    let x0, x1, z0, z1;
+    if (o.ax !== undefined) {
+      x0 = Math.min(o.ax, o.bx) - o.r;
+      x1 = Math.max(o.ax, o.bx) + o.r;
+      z0 = Math.min(o.az, o.bz) - o.r;
+      z1 = Math.max(o.az, o.bz) + o.r;
+    } else {
+      x0 = o.x - o.r;
+      x1 = o.x + o.r;
+      z0 = o.z - o.r;
+      z1 = o.z + o.r;
+    }
+    for (let cx = Math.floor(x0 / CELL); cx <= Math.floor(x1 / CELL); cx++) {
+      for (let cz = Math.floor(z0 / CELL); cz <= Math.floor(z1 / CELL); cz++) {
+        const k = this.key(cx, cz);
+        if (!this.grid.has(k)) this.grid.set(k, []);
+        this.grid.get(k).push(o);
+      }
+    }
+  }
+
+  /** 和陣列一樣的介面：entity 建構時呼叫 obstacles.push(o) */
+  push(o) {
+    this.add(o);
+  }
+
+  /** (x, z) 附近的障礙物 */
+  /** 鏡頭視線檢查：(x, y, z) 是否在牆（有高度的線段）裡面 */
+  blocksView(x, y, z) {
+    for (const o of this.near(x, z)) {
+      if (o.ax === undefined || o.off || !o.h || y > o.h + 0.2) continue;
+      const dx = o.bx - o.ax;
+      const dz = o.bz - o.az;
+      const l2 = dx * dx + dz * dz || 1;
+      const t = Math.max(0, Math.min(1, ((x - o.ax) * dx + (z - o.az) * dz) / l2));
+      if (Math.hypot(x - o.ax - dx * t, z - o.az - dz * t) < o.r + 0.3) return true;
+    }
+    return false;
+  }
+
+  near(x, z) {
+    return this.grid.get(this.key(Math.floor(x / CELL), Math.floor(z / CELL))) || EMPTY;
   }
 
   /** 把 body 推出以 (x, z) 為圓心、半徑 r 的圓 */
@@ -18,38 +80,82 @@ export class CollisionSystem {
     }
   }
 
-  update() {
-    const g = this.game;
-    const [cx, cz] = WORLD.center;
-    const bodies = [g.player, ...g.enemies.filter((e) => e.alive)];
+  /** 把 body 推出線段牆（膠囊） */
+  static pushFromSegment(body, s) {
+    const ex = s.bx - s.ax;
+    const ez = s.bz - s.az;
+    const len2 = ex * ex + ez * ez || 1;
+    const t = Math.max(0, Math.min(1, ((body.pos.x - s.ax) * ex + (body.pos.z - s.az) * ez) / len2));
+    CollisionSystem.pushFromCircle(body, s.ax + ex * t, s.az + ez * t, s.r);
+  }
 
-    for (const b of bodies) {
-      for (const o of g.world.obstacles) CollisionSystem.pushFromCircle(b, o.x, o.z, o.r);
-      for (const n of g.npcs) CollisionSystem.pushFromCircle(b, n.pos.x, n.pos.z, n.radius);
-      if (b !== g.player) {
-        const z = g.safeZone;
-        CollisionSystem.pushFromCircle(b, z.center.x, z.center.z, z.radius); // 敵人進不了安全區
-      }
+  /**
+   * 地面高度：平地是 0；有高度 h 的障礙物（矮石頭、台階）站得上去。
+   * y 是目前腳底高度，只有從上方落下（或已經站在上面）才算數。
+   */
+  groundAt(x, z, y = 0) {
+    let g = 0;
+    for (const o of this.near(x, z)) {
+      if (!o.h || o.off || o.h > y + 0.35 || o.ax !== undefined) continue;
+      if (Math.hypot(x - o.x, z - o.z) < o.r * 0.8) g = Math.max(g, o.h);
+    }
+    return g;
+  }
 
-      // 地圖邊界
-      const dx = b.pos.x - cx;
-      const dz = b.pos.z - cz;
-      const d = Math.hypot(dx, dz);
-      if (d > WORLD.boundsRadius) {
-        b.pos.x = cx + (dx / d) * WORLD.boundsRadius;
-        b.pos.z = cz + (dz / d) * WORLD.boundsRadius;
+  /** (x, z) 是否在障礙物裡（生怪位置、採集點擺放檢查用） */
+  blocked(x, z) {
+    for (const o of this.near(x, z)) {
+      if (o.off) continue;
+      if (o.ax === undefined) {
+        if (Math.hypot(x - o.x, z - o.z) < o.r) return true;
+      } else {
+        const ex = o.bx - o.ax;
+        const ez = o.bz - o.az;
+        const t = Math.max(0, Math.min(1, ((x - o.ax) * ex + (z - o.az) * ez) / (ex * ex + ez * ez || 1)));
+        if (Math.hypot(x - o.ax - ex * t, z - o.az - ez * t) < o.r) return true;
       }
     }
+    return false;
+  }
 
-    // 角色互推（BOSS 不會被推動）
+  resolve(b) {
+    const g = this.game;
+    for (const o of this.near(b.pos.x, b.pos.z)) {
+      if (o.off) continue;
+      if (o.h && b.pos.y >= o.h - 0.35) continue; // 已經跳上去了，不再推開
+      if (o.ax !== undefined) CollisionSystem.pushFromSegment(b, o);
+      else CollisionSystem.pushFromCircle(b, o.x, o.z, o.r);
+    }
+    for (const n of g.npcs) {
+      if (Math.abs(n.pos.x - b.pos.x) < 4 && Math.abs(n.pos.z - b.pos.z) < 4) CollisionSystem.pushFromCircle(b, n.pos.x, n.pos.z, n.radius);
+    }
+    if (b !== g.player) g.safeZone.pushOut(b); // 敵人進不了安全區
+    for (const c of g.world.constraints) c(b);
+
+    // 地圖邊界：高塔內部在圈外很遠的地方（圈外 300 公尺以上就不管），由塔內的牆圍住
+    const d = Math.hypot(b.pos.x, b.pos.z);
+    const R = MAP_RADIUS - 30;
+    if (d > R && d < MAP_RADIUS + 300) {
+      b.pos.x *= R / d;
+      b.pos.z *= R / d;
+    }
+  }
+
+  update() {
+    const g = this.game;
+    const bodies = [g.player, ...g.enemies.filter((e) => e.alive && e.active !== false)];
+    for (const b of bodies) this.resolve(b);
+
+    // 角色互推（BOSS 不會被推動）；只算彼此靠近的
     for (let i = 0; i < bodies.length; i++) {
       for (let j = i + 1; j < bodies.length; j++) {
         const a = bodies[i];
         const b = bodies[j];
         const dx = b.pos.x - a.pos.x;
         const dz = b.pos.z - a.pos.z;
-        const d = Math.hypot(dx, dz);
         const min = a.radius + b.radius;
+        if (Math.abs(dx) > min || Math.abs(dz) > min) continue;
+        const d = Math.hypot(dx, dz);
         if (d >= min || d < 1e-4) continue;
         const push = min - d;
         const nx = dx / d;
@@ -64,3 +170,5 @@ export class CollisionSystem {
     }
   }
 }
+
+const EMPTY = [];

@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>美術試驗對照：原本 vs 環境反射＋法線貼圖</title>
+<style>
+  body { margin: 0; padding: 24px; background: #15171b; color: #e8e4dc; font-family: "Noto Sans TC", "Microsoft JhengHei", sans-serif; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p.note { color: #a9a49a; margin: 0 0 24px; font-size: 14px; }
+  section { margin-bottom: 36px; }
+  h2 { font-size: 16px; margin: 0 0 10px; color: #d8c08a; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  figure { margin: 0; }
+  figcaption { font-size: 13px; color: #a9a49a; margin-bottom: 6px; }
+  img { width: 100%; display: block; border-radius: 4px; cursor: zoom-in; }
+  img.big { position: fixed; inset: 0; width: 100vw; height: 100vh; object-fit: contain; background: #000d; z-index: 9; cursor: zoom-out; border-radius: 0; }
+</style>
+</head>
+<body>
+<h1>美術試驗對照：原本 vs 環境反射＋法線貼圖</h1>
+<p class="note">同一個鏡頭、同一個時刻。右邊是新版（程式在 src/game/world/pbrLook.js；人物、怪物、武器維持原本材質）。要改回原本：src/data/config.js › LOOK.pbr 改成 false，或網址加 <code>?look=classic</code>。點圖片可以放大。</p>
+
+<section>
+  <h2>1. 起始之鎮廣場</h2>
+  <div class="row">
+    <figure><figcaption>原本</figcaption><img src="1_廣場_原本.jpg"></figure>
+    <figure><figcaption>試驗版</figcaption><img src="1_廣場_試驗.jpg"></figure>
+  </div>
+</section>
+<section>
+  <h2>2. 柱廊與房子</h2>
+  <div class="row">
+    <figure><figcaption>原本</figcaption><img src="2_街景_原本.jpg"></figure>
+    <figure><figcaption>試驗版</figcaption><img src="2_街景_試驗.jpg"></figure>
+  </div>
+</section>
+<section>
+  <h2>3. 人物近看</h2>
+  <div class="row">
+    <figure><figcaption>原本</figcaption><img src="3_人物_原本.jpg"></figure>
+    <figure><figcaption>試驗版</figcaption><img src="3_人物_試驗.jpg"></figure>
+  </div>
+</section>
+<section>
+  <h2>4. 夜晚（環境反射自動變暗）</h2>
+  <div class="row">
+    <figure><figcaption>原本</figcaption><img src="4_夜晚_原本.jpg"></figure>
+    <figure><figcaption>新版</figcaption><img src="4_夜晚_新版.jpg"></figure>
+  </div>
+</section>
+<script>
+  document.querySelectorAll('img').forEach((im) => im.addEventListener('click', () => im.classList.toggle('big')));
+</script>
+</body>
+</html>

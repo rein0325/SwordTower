@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { toon, addOutline } from '../world/materials.js';
+import { charToon as toon, addOutline } from '../world/materials.js';
 import { rbox, taperBox } from './playerModel.js';
 import { part, angryEyes } from './enemyParts.js';
 

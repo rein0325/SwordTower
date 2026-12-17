@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { toon, mesh, addOutline } from '../world/materials.js';
+import { charToon as toon, mesh, addOutline } from '../world/materials.js';
 import { METALS, BLADES, GRIPS } from '../../data/weaponLooks.js';
 
 /**

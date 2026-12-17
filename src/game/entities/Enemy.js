@@ -3,18 +3,17 @@ import { heightAt } from '../world/height.js';
 import { ENEMY_TYPES, WORLD } from '../../data/config.js';
 import { zoneAt } from '../../data/worldMap.js';
 import { angleLerp } from '../utils/math.js';
-import { buildBoar } from './boarModel.js';
-import { buildWolf } from './wolfModel.js';
-import { buildKobold } from './koboldModel.js';
+import { buildBoarSample, buildWolfSample } from './lowpoly/beastSamples.js';
+import { buildKoboldSample } from './lowpoly/koboldSamples.js';
 
 const RESPAWN_FAR = 70; // 重生點要離玩家這麼遠（大約視野外）
 const RESPAWN_SPREAD = 30; // 出生點太近時，在原出生點附近多遠內另找位置
 
 /** 怪物模型工廠：cfg.model → 建模函式（回傳 root、body、head、legs、eyeMat、glowMat、glows、mats） */
 const MODELS = {
-  boar: (cfg) => buildBoar({ color: cfg.color, armor: cfg.armor }),
-  wolf: (cfg) => buildWolf({ color: cfg.color, mane: cfg.mane }),
-  kobold: (cfg) => buildKobold({ kind: cfg.kind, color: cfg.color }),
+  boar: (cfg) => buildBoarSample({ color: cfg.color, armor: cfg.armor }),
+  wolf: (cfg) => buildWolfSample({ color: cfg.color, mane: cfg.mane, scar: cfg.id === 'greywolf' }),
+  kobold: (cfg) => buildKoboldSample(cfg.kind, cfg.color),
 };
 
 /**
@@ -311,6 +310,8 @@ export class Enemy {
       if (this.state === 'windup' && i === 0 && !m.biped) return;
       leg.rotation.x += (legTargets[i] - leg.rotation.x) * Math.min(1, 20 * dt);
     });
+    // 膝蓋：腿往後收的那一下彎起來
+    m.knees?.forEach((knee, i) => { knee.rotation.x = knee.userData.rest + Math.max(0, m.legs[i].rotation.x) * 0.8; });
     const step = pose.gait > 0 ? Math.abs(Math.cos(this.walkPhase)) * 0.05 : Math.sin(time * 2 + this.spawn.x) * 0.012;
     this.body.position.y = this.bodyY + step + pose.bob;
     this.body.rotation.x += (pose.lean - this.body.rotation.x) * Math.min(1, 12 * dt);
@@ -334,6 +335,7 @@ export class Enemy {
       m.glowMat.opacity = pose.eye * 0.4;
       m.glows.forEach((g) => g.scale.setScalar(1));
     }
+    m.glows.forEach((gl) => { gl.visible = m.glowMat.opacity > 0.01; }); // 沒發光就不畫
     // 受擊白閃（不是攻擊預告）
     const flash = this.hitFlash > 0 ? 0.8 : 0;
     for (const mat of m.mats) mat.emissive.setRGB(flash, flash, flash);
@@ -355,6 +357,12 @@ export class Enemy {
     const rate = this.state === 'lunge' ? 30 : 12;
     right.rotation.x += (r - right.rotation.x) * Math.min(1, rate * dt);
     left.rotation.x += (l - left.rotation.x) * Math.min(1, 12 * dt);
+    // 手肘：蓄力時彎起來，劈下時甩直
+    const elbow = this.model.elbows?.[1];
+    if (elbow) {
+      const bend = this.state === 'windup' ? -0.7 * (this.windK || 0) : this.state === 'lunge' ? 0.5 : 0;
+      elbow.rotation.x += (elbow.userData.rest + bend - elbow.rotation.x) * Math.min(1, rate * dt);
+    }
   }
 
   updateUI(game) {

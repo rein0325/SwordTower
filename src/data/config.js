@@ -153,7 +153,7 @@ export const ENEMY_TYPES = {
     maxHp: 180,
     radius: 0.55,
     scale: 1.1,
-    color: '#9a6a44',
+    color: '#a8704a',
     speed: 3.0,
     aggroRange: 11,
     attackRange: 2.4,
@@ -175,7 +175,7 @@ export const ENEMY_TYPES = {
     maxHp: 260,
     radius: 0.55,
     scale: 1.1,
-    color: '#a37b52',
+    color: '#b58a55',
     speed: 4.4,
     aggroRange: 15,
     attackRange: 2.6,
@@ -197,7 +197,7 @@ export const ENEMY_TYPES = {
     maxHp: 480,
     radius: 0.65,
     scale: 1.3,
-    color: '#7d5a3c',
+    color: '#a8683a',
     speed: 2.8,
     aggroRange: 13,
     attackRange: 2.9,
@@ -284,3 +284,11 @@ export const MENU_KEYS = [
   ['KeyB', 'bag'],
   ['KeyV', 'weapon'],
 ];
+
+// 畫面外觀（world/pbrLook.js）
+// pbr: true = 半寫實 PBR（環境反射＋石材灰泥凹凸）；false = 改回原本的平滑積木外觀。
+// 不改這裡也能臨時切換：網址加 ?look=classic（原本）或 ?look=pbr。人物、怪物、武器一律維持原本材質。
+export const LOOK = {
+  pbr: true,
+  envIntensity: 0.3, // 白天的環境反射強度；夜晚依天光自動變暗。調高會讓畫面變白、陰影變淡
+};

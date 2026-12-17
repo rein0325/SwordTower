@@ -34,9 +34,19 @@ export class Npc {
     const m = this.model;
     m.root.rotation.y = this.facing;
     m.body.position.y = m.bodyPivot + Math.sin(this.t * 2) * 0.015;
-    m.rightArm.rotation.x = 0.05;
-    m.rightArm.rotation.z = -0.1;
-    m.leftArm.rotation.z = 0.12;
+    // 輕微、不同步的村民待機動作：呼吸、重心與手臂放鬆擺動。
+    // 只更新既有骨架群組，不建立新 Mesh 或動畫系統。
+    const breathe = Math.sin(this.t * 1.35 + String(this.id).length) ;
+    const sway = Math.sin(this.t * 0.72 + this.pos.x * 0.3) ;
+    m.body.rotation.z = sway * 0.012;
+    m.rightArm.rotation.x = 0.035 + breathe * 0.018;
+    m.rightArm.rotation.z = -0.10 + sway * 0.025;
+    m.leftArm.rotation.x = -0.02 - breathe * 0.015;
+    m.leftArm.rotation.z = 0.12 - sway * 0.025;
+    if (m.legs?.length >= 2) {
+      m.legs[0].rotation.x = Math.sin(this.t * 0.85 + 1.2) * 0.008;
+      m.legs[1].rotation.x = -Math.sin(this.t * 0.85 + 1.2) * 0.008;
+    }
     updateBlink(m, this.t, this.pos.x);
   }
 

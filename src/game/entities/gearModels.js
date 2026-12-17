@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { toon, mesh, addOutline } from '../world/materials.js';
+import { charToon as toon, mesh, addOutline } from '../world/materials.js';
 
 /**
  * 防具與飾品的小模型（data/gearLooks.js 的外觀資料），目前用來產生背包縮圖。

@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>新舊模型比較</title>
+<!-- 怪物的新版已經接進遊戲；人物的新版還只在這裡 -->
+<style>
+  body { margin: 0; display: flex; height: 100vh; overflow: hidden; background: #232838; font-family: system-ui, sans-serif; color: #fff; }
+  nav { width: 148px; flex: none; overflow-y: auto; padding: 8px; background: #1a1e2b; }
+  nav h2 { font-size: 12px; margin: 10px 4px 4px; opacity: .6; }
+  button { border: 1px solid #ffffff33; border-radius: 6px; background: #ffffff14; color: #fff; cursor: pointer; font-size: 13px; }
+  nav button { display: block; width: 100%; margin: 3px 0; padding: 5px 8px; text-align: left; }
+  button.on { background: #e0b23a; color: #222; }
+  main { position: relative; flex: 1; min-width: 0; }
+  canvas { display: block; }
+  .bar { position: absolute; left: 0; right: 0; bottom: 12px; display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
+  .bar button { padding: 7px 14px; }
+  .tag { position: absolute; top: 12px; width: 50%; text-align: center; font-size: 15px; pointer-events: none; white-space: pre-line; }
+</style>
+</head>
+<body>
+<nav></nav>
+<main>
+  <div class="tag" id="tagOld" style="left:0"></div>
+  <div class="tag" id="tagNew" style="right:0"></div>
+  <div class="bar">
+    <button data-anim="idle" class="on">待機</button>
+    <button data-anim="walk">走路</button>
+    <button data-anim="attack">攻擊</button>
+    <button id="spin">自動旋轉</button>
+  </div>
+</main>
+<script type="module">
+  import * as THREE from 'three';
+  import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+  import { buildPlayerModel } from '/src/game/entities/playerModel.js';
+  import { Guard } from '/src/game/entities/Guard.js';
+  import { buildBoar } from '/src/game/entities/boarModel.js';
+  import { buildWolf } from '/src/game/entities/wolfModel.js';
+  import { buildKobold } from '/src/game/entities/koboldModel.js';
+  import { buildKoboldLord } from '/src/game/entities/koboldLordModel.js';
+  import { buildGolem } from '/src/game/entities/bossModel.js';
+  import { buildHumanSample } from '/src/game/entities/lowpoly/humanSamples.js';
+  import { buildBoarSample, buildWolfSample } from '/src/game/entities/lowpoly/beastSamples.js';
+  import { buildKoboldSample } from '/src/game/entities/lowpoly/koboldSamples.js';
+  import { buildGolemSample } from '/src/game/entities/lowpoly/golemSample.js';
+  import { NPCS } from '/src/data/quests.js';
+  import { ENEMY_TYPES } from '/src/data/config.js';
+
+  const npc = (name, extra) => {
+    const data = NPCS.find((n) => n.name.includes(name));
+    return { name: data.name, type: 'human', old: () => buildPlayerModel({ ...data.look, sword: false }), neu: () => buildHumanSample({ ...data.look, extra }) };
+  };
+  const oldGuard = (town, seed) => () => {
+    const g = new Guard(new THREE.Scene(), 0, 0, 0, seed, town);
+    g.model.root.position.set(0, 0, 0);
+    return g.model;
+  };
+  const guard = (name, town, seed, opts) => ({ name, type: 'human', still: true, old: oldGuard(town, seed), neu: () => buildHumanSample({ ...opts, guard: town }) });
+  const beast = (id, oldFn, newFn, extra = {}) => {
+    const c = ENEMY_TYPES[id];
+    return { name: c.name, type: 'quad', scale: c.scale, old: () => oldFn({ color: c.color, mane: c.mane, armor: c.armor }), neu: () => newFn({ color: c.color, mane: c.mane, armor: c.armor, ...extra }) };
+  };
+  const kobold = (id) => {
+    const c = ENEMY_TYPES[id];
+    return { name: c.name, type: 'kobold', old: () => buildKobold({ kind: c.kind, color: c.color }), neu: () => buildKoboldSample(c.kind, c.color) };
+  };
+
+  const GROUPS = {
+    人物: {
+      player: { name: '玩家（劍士）', type: 'human', old: () => buildPlayerModel(), neu: () => buildHumanSample({ sword: true }) },
+      guide: npc('艾琳'),
+      alchemist: npc('托瑪'),
+      merchant: npc('薇拉', 'cloak'),
+      innkeeper: npc('博恩'),
+      guild: npc('菈妮雅', 'beret'),
+      guardStart: guard('起始之鎮衛兵', 'start', 0, { coat: '#6b7480', coatDark: '#4c525e', pants: '#3a3d48', hair: '#7a4a28' }),
+      guardTower: guard('塔下小鎮塔衛', 'tower', 0, { coat: '#e8e4da', coatDark: '#2f3a55', pants: '#262c3c', hair: '#1e1e24', skin: '#e8b58c' }),
+      guardMine: guard('礦工自衛隊', 'mine', 2, { style: 'smith', beard: true, coat: '#7a5a3a', coatDark: '#4a3424', pants: '#4a4036', hair: '#8a3a24' }),
+    },
+    怪物: {
+      boar: beast('boar', buildBoar, buildBoarSample),
+      rockboar: beast('rockboar', buildBoar, buildBoarSample),
+      wolf: beast('wolf', buildWolf, buildWolfSample),
+      greywolf: beast('greywolf', buildWolf, buildWolfSample, { scar: true }),
+      kobold_miner: kobold('kobold_miner'),
+      kobold_scout: kobold('kobold_scout'),
+      kobold_warrior: kobold('kobold_warrior'),
+    },
+    BOSS: {
+      golem: { name: '苔岩守衛', type: 'giant', old: buildGolem, neu: buildGolemSample },
+      lord: { name: '鏽牙領主', type: 'kobold', old: buildKoboldLord, neu: () => buildKoboldSample('lord', '#8a5c38') },
+    },
+  };
+  const ALL = Object.assign({}, ...Object.values(GROUPS));
+
+  const main = document.querySelector('main');
+  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  main.prepend(renderer.domElement);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#232838');
+  scene.add(new THREE.HemisphereLight('#dfeaff', '#5a4632', 1.7));
+  const sun = new THREE.DirectionalLight('#fff1d8', 2.2);
+  sun.position.set(6, 12, 9);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, far: 40 });
+  scene.add(sun);
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(20, 48), new THREE.MeshLambertMaterial({ color: '#4a5468' }));
+  ground.rotation.x = -Math.PI / 2;
+  ground.receiveShadow = true;
+  scene.add(ground);
+  const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 200);
+  const controls = new OrbitControls(camera, renderer.domElement);
+
+  let shown = [];
+  let anim = 'idle';
+  let spin = false;
+  let size = new THREE.Vector3(4, 2, 2);
+
+  const tris = (root) => {
+    let t = 0;
+    root.traverse((o) => { if (o.isMesh) t += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; });
+    return Math.round(t).toLocaleString();
+  };
+
+  function make(entry, which) {
+    const m = which === 'old' ? entry.old() : entry.neu();
+    const holder = new THREE.Group();
+    holder.add(m.root);
+    holder.scale.setScalar(entry.scale || 1);
+    holder.rotation.y = entry.type === 'quad' ? 0.85 : 0.4;
+    // 舊版玩家的劍預設朝下會插進地板，擺成和新版一樣往前拿
+    if (which === 'old' && m.weapon) m.swordPivot.rotation.x = -1.2;
+    m.root.traverse((o) => { o.userData.r0 = o.rotation.clone(); o.userData.p0 = o.position.clone(); });
+    scene.add(holder);
+    return { m, entry, holder };
+  }
+
+  function frame() {
+    const box = new THREE.Box3();
+    shown.forEach((s) => box.expandByObject(s.holder));
+    box.getSize(size);
+    const center = box.getCenter(new THREE.Vector3());
+    const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const dist = Math.max(size.y * 0.72 / half, size.x * 0.6 / (half * camera.aspect)) + size.z;
+    controls.target.set(center.x, center.y, 0);
+    camera.position.set(center.x, center.y + dist * (shown.length > 2 ? 0.55 : 0.14), dist);
+    controls.update();
+  }
+
+  function select(key) {
+    shown.forEach((s) => scene.remove(s.holder));
+    shown = [];
+    const tagOld = document.querySelector('#tagOld'), tagNew = document.querySelector('#tagNew');
+    if (key === 'all-old' || key === 'all-new') {
+      // 總覽：人物一排、怪物一排、BOSS 在後面
+      const which = key.slice(4);
+      const rows = [[Object.keys(GROUPS.人物), 4.5, 1.35], [Object.keys(GROUPS.怪物), 0, 2.1], [Object.keys(GROUPS.BOSS), -6, 6]];
+      for (const [keys, z, gap] of rows) {
+        keys.forEach((k, i) => {
+          const s = make(ALL[k], which);
+          s.holder.position.set((i - (keys.length - 1) / 2) * gap, 0, z);
+          s.holder.rotation.y = ALL[k].type === 'quad' ? 0.6 : 0.2;
+          shown.push(s);
+        });
+      }
+      tagOld.textContent = which === 'old' ? '全部舊版' : '';
+      tagNew.textContent = which === 'new' ? '全部新版' : '';
+    } else {
+      const entry = ALL[key] || ALL.player;
+      const a = make(entry, 'old'), b = make(entry, 'new');
+      const w = new THREE.Box3().setFromObject(b.holder).getSize(new THREE.Vector3()).x;
+      const off = Math.max(w * 0.72, 0.75);
+      a.holder.position.x = -off;
+      b.holder.position.x = off;
+      shown = [a, b];
+      tagOld.textContent = `舊版：${entry.name}\n${tris(a.m.root)} 三角形`;
+      tagNew.textContent = `新版：${entry.name}\n${tris(b.m.root)} 三角形`;
+    }
+    frame();
+    document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.key === key));
+    history.replaceState(null, '', '#' + key);
+  }
+
+  const nav = document.querySelector('nav');
+  const item = (key, label) => {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.dataset.key = key;
+    b.onclick = () => select(key);
+    nav.append(b);
+  };
+  item('all-new', '總覽：全部新版');
+  item('all-old', '總覽：全部舊版');
+  for (const [title, entries] of Object.entries(GROUPS)) {
+    const h = document.createElement('h2');
+    h.textContent = title;
+    nav.append(h);
+    for (const [key, e] of Object.entries(entries)) item(key, e.name);
+  }
+
+  document.querySelectorAll('[data-anim]').forEach((b) => b.onclick = () => {
+    anim = b.dataset.anim;
+    document.querySelectorAll('[data-anim]').forEach((o) => o.classList.toggle('on', o === b));
+  });
+  document.querySelector('#spin').onclick = (e) => { spin = !spin; e.target.classList.toggle('on', spin); };
+
+  const resize = () => {
+    renderer.setSize(main.clientWidth, main.clientHeight);
+    camera.aspect = main.clientWidth / main.clientHeight;
+    camera.updateProjectionMatrix();
+    if (shown.length) frame();
+  };
+  addEventListener('resize', resize);
+  resize();
+
+  const turn = (o, x = 0, y = 0) => { if (o) o.rotation.set(o.userData.r0.x + x, o.userData.r0.y + y, o.userData.r0.z); };
+  const lift = (o, y) => { if (o) o.position.y = o.userData.p0.y + y; };
+  const ease = (a, b, t) => a + (b - a) * (t * t * (3 - 2 * t));
+
+  /** 攻擊節奏：蓄力 → 停頓（眼睛紅光）→ 出手 → 收招。回傳 [蓄力量, 出手量, 紅光] */
+  function swing(t) {
+    const k = t % 2;
+    if (k < 0.8) return [ease(0, 1, k / 0.8), 0, k / 0.8];
+    if (k < 1.05) return [1, 0, 1];
+    if (k < 1.2) return [ease(1, 0, (k - 1.05) / 0.15), ease(0, 1, (k - 1.05) / 0.15), 0];
+    return [0, ease(1, 0, (k - 1.2) / 0.8), 0];
+  }
+
+  function pose({ m, entry }, t) {
+    const walking = anim === 'walk' && !entry.still;
+    const [wind, hit, warn] = anim === 'attack' ? swing(t) : [0, 0, 0];
+    const step = walking ? Math.sin(t * (entry.type === 'giant' ? 3 : 8)) : 0;
+    const breathe = anim === 'idle' ? Math.sin(t * 2.4) : 0;
+    const bob = walking ? Math.abs(Math.cos(t * 8)) * 0.035 : breathe * 0.01;
+    if (entry.type === 'quad') {
+      lift(m.body, bob - wind * 0.08);
+      turn(m.body, wind * 0.1 - hit * 0.12);
+      turn(m.head, wind * 0.35 - hit * 0.35);
+      turn(m.tail, breathe * 0.08, step * 0.25 + breathe * 0.12);
+      m.legs.forEach((leg, i) => turn(leg, (i === 0 || i === 3 ? step : -step) * 0.45));
+    } else {
+      // 手臂：兩腳站立的怪物、BOSS、人物
+      const right = m.rightArm || m.armR || m.arms?.[1];
+      const left = m.leftArm || m.armL || m.arms?.[0];
+      const side = (entry.type === 'kobold' && m.arms) ? 1 : -1; // 右手在 +X 或 -X，扭腰方向相反
+      turn(right, -wind * 2.3 + hit * 0.1 + step * 0.3 + breathe * 0.04);
+      turn(left, -step * 0.3 - breathe * 0.04);
+      turn(m.elbowR || m.elbows?.[1], -wind * 0.7 + hit * 0.5);
+      turn(m.torso || m.body, -wind * 0.2 + hit * 0.28, side * (wind * 0.55 - hit * 0.5));
+      lift(m.body, bob);
+      m.legs.forEach((leg, i) => {
+        const s = i ? step : -step;
+        turn(leg, s * 0.5);
+        turn(m.knees?.[i], Math.max(0, -s) * 0.6);
+      });
+    }
+    if (m.glowMat) {
+      m.eyeMat.color.set(warn > 0.3 ? '#ff2020' : entry.type === 'giant' ? '#ff9a4a' : '#2a1612');
+      m.glowMat.opacity = warn * 0.45;
+    }
+    if (m.core) m.core.rotation.y = t;
+  }
+
+  renderer.setAnimationLoop((ms) => {
+    const t = ms / 1000;
+    shown.forEach((s) => {
+      if (spin) s.holder.rotation.y += 0.01;
+      pose(s, t);
+    });
+    controls.update();
+    renderer.render(scene, camera);
+  });
+  addEventListener('hashchange', () => select(location.hash.slice(1)));
+  select(location.hash.slice(1) || 'all-new');
+  window.__samples = { select, shown: () => shown };
+</script>
+</body>
+</html>

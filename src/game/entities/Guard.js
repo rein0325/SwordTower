@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { buildPlayerModel, rbox, updateBlink } from './playerModel.js';
 import { setArmorLook } from './armorPieces.js';
-import { toon, mesh, addOutline } from '../world/materials.js';
+import { charToon as toon, mesh, addOutline } from '../world/materials.js';
 import { heightAt } from '../world/height.js';
 
 /**

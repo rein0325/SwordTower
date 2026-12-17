@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { toon, mesh, addOutline } from '../world/materials.js';
+import { charToon as toon, mesh, addOutline } from '../world/materials.js';
 import { buildWeapon, disposeWeapon } from './weaponModel.js';
 import { WEAPON_BASE_LOOKS } from '../../data/weaponLooks.js';
 
@@ -121,7 +121,7 @@ export function buildPlayerModel(opts = {}) {
     forearmY: -0.42,
   };
 
-  addOutline(root, 0.016);
+  addOutline(root, 0.008);
   const model = { root, body, face, rightArm, leftArm, legs, ...hand, bodyPivot: BODY_PIVOT, weapon: null, armor: null, armorSockets };
   if (opts.sword !== false) setWeaponLook(model, opts.weaponLook || WEAPON_BASE_LOOKS.starter_sword.fixed);
   return model;

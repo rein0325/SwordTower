@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { BOSS, WORLD } from '../../data/config.js';
-import { buildGolem, HIP } from './bossModel.js';
+import { buildGolemSample } from './lowpoly/golemSample.js';
+import { HIP } from './bossModel.js';
 import { angleLerp, lerp } from '../utils/math.js';
 
 
@@ -9,7 +10,7 @@ import { angleLerp, lerp } from '../utils/math.js';
  * 招式：swipe 橫掃、slam 重擊、charge 衝撞，以及 spin 迴旋斬、leap 躍斬（cfg.attacks 有才會用）。
  */
 export class Boss {
-  constructor(scene, spawn, cfg = BOSS, build = buildGolem) {
+  constructor(scene, spawn, cfg = BOSS, build = buildGolemSample) {
     this.cfg = cfg;
     this.name = cfg.name;
     this.typeId = cfg.id;
@@ -458,6 +459,7 @@ export class Boss {
       m.glowMat.opacity = this.phase2 ? 0.35 : eye * 0.5;
       m.glows.forEach((g) => g.scale.setScalar(1));
     }
+    m.glows.forEach((gl) => { gl.visible = m.glowMat.opacity > 0.01; }); // 沒發光就不畫
     if (m.core) {
       m.core.rotation.y += dt * 2;
       m.core.material.color.set(this.phase2 ? '#ff6b6b' : '#7fe3ff');

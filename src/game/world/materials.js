@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PBR_LOOK, pbrMaterial } from './pbrLook.js';
 
 const gradients = {};
 function getGradient(steps) {
@@ -13,14 +14,21 @@ function getGradient(steps) {
   return gradients[key];
 }
 
-/** 卡通兩階光影材質：亮面／暗面一刀切開，賽璐璐動畫的俐落感 */
+/** 半寫實動漫材質：使用平滑漫反射光照，取消兩階賽璐璐明暗斷層。
+ * 保留 toon() API，避免改動各場景建置程式；不增加貼圖、幾何或額外渲染 Pass。 */
 export function toon(color, extra = {}) {
-  return new THREE.MeshToonMaterial({ color, gradientMap: getGradient([150, 255]), ...extra });
+  if (PBR_LOOK) return pbrMaterial(color, extra); // 場景的半寫實 PBR 外觀（world/pbrLook.js、data/config.js › LOOK）
+  return new THREE.MeshLambertMaterial({ color, ...extra });
 }
 
-/** 皮膚用：陰影很淡，避免臉上出現鋸齒狀的明暗交界（動漫的臉通常幾乎不打陰影） */
+/** 人物、怪物、武器、防具用：不受 PBR 外觀影響，一律是原本的平滑漫反射 */
+export function charToon(color, extra = {}) {
+  return new THREE.MeshLambertMaterial({ color, ...extra });
+}
+
+/** 皮膚維持柔和漫反射，避免臉部出現過硬的卡通色塊。 */
 export function skinToon(color, extra = {}) {
-  return new THREE.MeshToonMaterial({ color, gradientMap: getGradient([215, 255]), ...extra });
+  return new THREE.MeshLambertMaterial({ color, ...extra });
 }
 
 const outlineMats = new Map();
@@ -34,7 +42,7 @@ function outlineMat(color) {
  * 依幾何體大小換算縮放，讓粗細在不同零件上都接近 thickness。
  * 之後才加上的網格不會自動描邊，要再呼叫一次。
  */
-export function addOutline(root, thickness = 0.018, color = '#1c1620') {
+export function addOutline(root, thickness = 0.009, color = '#29252a') {
   const targets = [];
   root.traverse((o) => {
     if (o.isMesh && !o.userData.outline && !o.userData.noOutline && !o.children.some((c) => c.userData.outline) && o.material?.isMeshToonMaterial && !o.material.transparent) targets.push(o);

@@ -35,7 +35,7 @@
 | 接受任務 | `systems/QuestSystem.js` › `accept()` | — |
 | 回報與獎勵 | `systems/QuestSystem.js` › `turnIn()`、`describeReward()` | `QUESTS[].reward` |
 | NPC 頭上 ! ? | `systems/QuestSystem.js` › `npcMark()` → `entities/Npc.js` › `updateUI()` | — |
-| NPC 模型與轉頭 | `entities/Npc.js`（模型沿用 `playerModel.js`） | `NPCS[].look` |
+| NPC 模型、轉頭、待機動作（呼吸、重心晃動） | `entities/Npc.js` › `update()`（模型沿用 `playerModel.js`） | `NPCS[].look` |
 | 互動偵測（F） | `systems/InteractionSystem.js` › `update()`、`activate()` | `PLAYER.interactRange` |
 | 對話內容與選項 | `systems/DialogSystem.js` › `build()`、`action()` | `NPCS[].greeting`、`QUESTS[].desc / completeText` |
 | 對話框介面 | `ui/Menu.jsx` › `Dialog` | — |

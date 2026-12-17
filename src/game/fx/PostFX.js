@@ -15,9 +15,9 @@ const GradeShader = {
     void main(){
       vec3 c = texture2D(tDiffuse, vUv).rgb;
       float l = dot(c, vec3(0.299, 0.587, 0.114));
-      c = mix(vec3(l), c, 1.12);
-      c *= vec3(1.03, 1.0, 0.95);
-      c = c * 0.96 + 0.025;
+      c = mix(vec3(l), c, 1.04);
+      c *= vec3(1.015, 1.0, 0.985);
+      c = c * 0.98 + 0.012;
       float v = smoothstep(0.95, 0.35, length(vUv - 0.5));
       gl_FragColor = vec4(c * mix(0.82, 1.0, v), 1.0);
     }`,
@@ -53,7 +53,7 @@ export class PostFX {
   constructor(renderer, scene, camera, overlay = null) {
     this.renderer = renderer;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = 1.0;
     const size = renderer.getSize(new THREE.Vector2());
     this.composer = new EffectComposer(renderer);
     this.composer.addPass(new RenderPass(scene, camera));

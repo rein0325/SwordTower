@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { toon, mesh, addOutline } from '../world/materials.js';
+import { charToon as toon, mesh, addOutline } from '../world/materials.js';
 import { rbox, taperBox } from './playerModel.js';
 
 /** 髖關節高度：身體旋轉的支點 */

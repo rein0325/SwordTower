@@ -14,7 +14,7 @@ import { PostFX } from './fx/PostFX.js';
 
 import { Player } from './entities/Player.js';
 import { Boss } from './entities/Boss.js';
-import { buildKoboldLord } from './entities/koboldLordModel.js';
+import { buildKoboldSample } from './entities/lowpoly/koboldSamples.js';
 import { towerLayout } from './world/towerLayout.js';
 import { Npc } from './entities/Npc.js';
 import { LootManager } from './entities/LootManager.js';
@@ -40,6 +40,7 @@ import { ZoneSystem } from './systems/ZoneSystem.js';
 import { DayNightSystem } from './systems/DayNightSystem.js';
 import { TownLifeSystem } from './systems/TownLifeSystem.js';
 import { WORLD_TIME } from './world/materials.js';
+import { applyPbrEnvironment } from './world/pbrLook.js';
 import { SpawnSystem } from './systems/SpawnSystem.js';
 import { WaypointSystem } from './systems/WaypointSystem.js';
 import { TowerSystem } from './systems/TowerSystem.js';
@@ -86,7 +87,7 @@ export class Game {
     this.fieldEnemies = []; // 野外怪物由 SpawnSystem 依玩家位置建立
     this.boss = new Boss(this.scene, [BOSS_PLAZA.x, 0, BOSS_PLAZA.z]); // 小 BOSS：苔岩守衛
     const throne = towerLayout().throne;
-    this.lord = new Boss(this.scene, [throne.boss[0], 0, throne.boss[1]], LORD, buildKoboldLord); // 樓層頭目：鏽牙領主
+    this.lord = new Boss(this.scene, [throne.boss[0], 0, throne.boss[1]], LORD, () => buildKoboldSample('lord', '#8a5c38')); // 樓層頭目：鏽牙領主
     this.bosses = [this.boss, this.lord];
     this.enemies = [...this.bosses];
     this.npcs = NPCS.map((d) => new Npc(this.scene, d, overlay));
@@ -153,6 +154,7 @@ export class Game {
     container.appendChild(this.renderer.domElement);
     this.canvas = this.renderer.domElement;
     this.scene = new THREE.Scene();
+    applyPbrEnvironment(this.renderer, this.scene); // 半寫實外觀的環境反射（data/config.js › LOOK.pbr 關掉時不做事）
     // Three.js 相機；鏡頭控制器是 this.camera（CameraController）
     this.threeCamera = new THREE.PerspectiveCamera(60, 1, 0.1, 3200); // 遠山與高塔在很遠的地方
   }

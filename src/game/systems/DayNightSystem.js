@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { DAY_NIGHT } from '../../data/worldMap.js';
+import { updatePbrEnvironment } from '../world/pbrLook.js';
 
 /**
  * 日夜交替：一整天 DAY_NIGHT.period 秒（預設 1 小時），中間有清晨與黃昏。
@@ -98,5 +99,6 @@ export class DayNightSystem {
     w.hemi.groundColor.copy(this.cur.hemiGround);
     this.base.sun = num('sunI');
     this.base.hemi = num('hemiI');
+    updatePbrEnvironment(this.game.scene, this.base.hemi); // 半寫實外觀：夜晚環境反射變暗
   }
 }

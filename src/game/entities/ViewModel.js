@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { PLAYER } from '../../data/config.js';
-import { toon, addOutline } from '../world/materials.js';
+import { charToon as toon, addOutline } from '../world/materials.js';
 import { buildWeapon, disposeWeapon } from './weaponModel.js';
 import { SwordTrail, rbox } from './playerModel.js';
 

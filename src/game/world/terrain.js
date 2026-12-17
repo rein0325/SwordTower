@@ -4,6 +4,7 @@ import { heightTexture, HEIGHT_GLSL, EXT } from './height.js';
 import { START_TOWN, MINE_TOWN, TOWER_TOWN, BOSS_PLAZA, MOUNTAIN, PONDS } from '../../data/worldMap.js';
 import { ROAD_SEGS } from './layout.js';
 import { streetsGLSL } from './startStreets.js';
+import { PBR_LOOK } from './pbrLook.js';
 
 /**
  * 地面與草地。
@@ -190,7 +191,9 @@ vec3 groundCol(vec2 w){
 
 /** 地面材質：依世界座標算顏色 */
 export function terrainMaterial() {
-  const m = new THREE.MeshLambertMaterial({ color: '#ffffff' });
+  const m = PBR_LOOK
+    ? new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.95, metalness: 0 }) // 半寫實外觀（world/pbrLook.js）
+    : new THREE.MeshLambertMaterial({ color: '#ffffff' });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uRoad = { value: roadTexture() };
     sh.vertexShader = 'varying vec3 vWP;\n' + sh.vertexShader.replace(

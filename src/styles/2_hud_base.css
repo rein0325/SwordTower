@@ -1,0 +1,155 @@
+/* ---------- HUD ---------- */
+.hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.hud-player {
+  position: absolute;
+  left: 28px;
+  bottom: 28px;
+  width: 300px;
+}
+.hud-name {
+  font-weight: 700;
+  font-size: 15px;
+  margin-bottom: 6px;
+  text-shadow: 0 1px 3px #000a;
+}
+
+.bar {
+  position: relative;
+  height: 18px;
+  background: #0b1220b0;
+  border: 1px solid #ffffff40;
+  border-radius: 4px;
+  overflow: hidden;
+  margin-bottom: 6px;
+}
+.bar-fill {
+  height: 100%;
+  transition: width 0.12s linear;
+}
+.bar-label {
+  position: absolute;
+  inset: 0;
+  font-size: 12px;
+  line-height: 16px;
+  text-align: center;
+  font-weight: 700;
+  text-shadow: 0 1px 2px #000;
+}
+.bar.hp .bar-fill { background: linear-gradient(#7ef28a, #2fb84a); }
+.bar.stamina { height: 9px; }
+.bar.stamina .bar-fill { background: linear-gradient(#ffe08a, #e6a92e); }
+.bar.boss { height: 14px; }
+.bar.boss .bar-fill { background: linear-gradient(#ff7b6b, #c42a2a); }
+
+.hud-skills {
+  position: absolute;
+  bottom: 28px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 12px;
+}
+.slot {
+  position: relative;
+  width: 58px;
+  height: 58px;
+  border-radius: 10px;
+  background: #0b1220c0;
+  border: 2px solid #ffffff30;
+  overflow: hidden;
+}
+.slot.ready { border-color: #9fd4ff; box-shadow: 0 0 12px #6cb8ff70; }
+.slot.empty { opacity: 0.5; }
+.slot-icon {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 24px;
+  font-weight: 900;
+  color: #cfe8ff;
+}
+.slot-icon.potion { color: #ff9aa8; }
+.slot-cd {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: #000a;
+}
+.slot-num {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  font-weight: 900;
+}
+.slot-count {
+  position: absolute;
+  right: 4px;
+  bottom: 2px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.slot-key {
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  font-size: 10px;
+  padding: 0 4px;
+}
+
+.hud-boss {
+  position: absolute;
+  top: 26px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(620px, 70vw);
+}
+.boss-name {
+  text-align: center;
+  font-weight: 700;
+  margin-bottom: 6px;
+  letter-spacing: 3px;
+  text-shadow: 0 1px 4px #000;
+}
+.hud-boss.enraged .boss-name { color: #ff9b8a; }
+.tag-stagger {
+  margin-left: 10px;
+  font-size: 12px;
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: #ffb35c;
+  color: #3a2000;
+  letter-spacing: 1px;
+}
+
+.hud-help {
+  position: absolute;
+  right: 24px;
+  top: 20px;
+  font-size: 12px;
+  color: #ffffffb0;
+  text-shadow: 0 1px 2px #000;
+}
+
+kbd {
+  white-space: nowrap;
+  flex-shrink: 0;
+  display: inline-block;
+  min-width: 22px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: #ffffff20;
+  border: 1px solid #ffffff40;
+  font-family: inherit;
+  font-size: 12px;
+  text-align: center;
+}
+

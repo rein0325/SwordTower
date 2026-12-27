@@ -85,6 +85,10 @@ export class Character {
     return this.inventory.length >= BAG_SIZE;
   }
 
+  get bagFull() {
+    return this.inventory.length >= BAG_SIZE;
+  }
+
   addItem(item) {
     if (this.bagFull) return false;
     this.inventory.push(item);

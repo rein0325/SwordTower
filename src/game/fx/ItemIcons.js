@@ -1,10 +1,11 @@
+// 裝備縮圖：把小模型離屏渲染成圖片並快取
 import * as THREE from 'three';
 import { RARITY } from '../../data/items.js';
 import { weaponLookOf } from '../../data/weaponLooks.js';
 import { armorLookOf, accessoryLookOf, partLookOf } from '../../data/gearLooks.js';
-import { buildWeapon } from '../entities/weaponModel.js';
-import { buildArmor, buildAccessory, disposeModel } from '../entities/gearModels.js';
-import { buildGearPart } from '../entities/gearPartModels.js';
+import { buildWeapon } from '../entities/items/weaponModel.js';
+import { buildArmor, buildAccessory, disposeModel } from '../entities/items/gearModels.js';
+import { buildGearPart } from '../entities/items/gearPartModels.js';
 
 const SIZE = 128;
 

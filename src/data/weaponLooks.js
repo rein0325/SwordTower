@@ -1,6 +1,6 @@
 // 武器外觀：用零件組合（劍身 × 護手 × 握柄 × 柄頭 × 金屬），每把武器拿到時就決定外觀並存進物品的 look。
 // 規則：拿在手上的武器一律「沒有特效」（不發光、不冒粒子），稀有度只影響造型華麗程度與寶石顏色。
-// 模型由 game/entities/weaponModel.js 依這裡的資料組裝。
+// 模型由 game/entities/items/weaponModel.js 依這裡的資料組裝。
 
 import { RARITY } from './items.js';
 
@@ -61,6 +61,8 @@ export const WEAPON_BASE_LOOKS = {
   knight_sword: { metal: 'steel', blades: ['straight', 'broad', 'rapier'] },
   copper_sword: { metal: 'copper', blades: ['leaf', 'saber', 'broad'] },
   iron_blade: { metal: 'darksteel', blades: ['straight', 'saber', 'serrated', 'rapier'] },
+  steel_sword: { metal: 'steel', blades: ['straight', 'saber', 'forked'] },
+  tower_sword: { metal: 'darksteel', blades: ['broad', 'serrated', 'straight'] },
   crystal_edge: { metal: 'crystal', blades: ['crystal', 'forked', 'rapier'] },
   moss_blade: { fixed: { blade: 'broad', guard: 'wing', grip: 'metal', pommel: 'gem', metal: 'mossstone', gem: '#5fd0c8', fuller: true } },
 };

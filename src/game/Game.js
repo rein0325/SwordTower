@@ -6,49 +6,54 @@ import { NPCS } from '../data/quests.js';
 import { EventBus } from './core/EventBus.js';
 import { Input } from './core/Input.js';
 import { buildWorld } from './world/world.js';
-import { buildMapData } from './world/mapData.js';
+import { buildMapData } from './world/core/mapData.js';
 import { Effects } from './fx/Effects.js';
 import { ItemIcons } from './fx/ItemIcons.js';
 import { Sfx } from './fx/audio.js';
 import { PostFX } from './fx/PostFX.js';
 
-import { Player } from './entities/Player.js';
-import { Boss } from './entities/Boss.js';
-import { buildKoboldSample } from './entities/lowpoly/koboldSamples.js';
-import { towerLayout } from './world/towerLayout.js';
-import { Npc } from './entities/Npc.js';
-import { LootManager } from './entities/LootManager.js';
+import { Player } from './entities/player/Player.js';
+import { Boss } from './entities/enemies/Boss.js';
+import { buildKoboldSample } from './entities/enemies/lowpoly/koboldSamples.js';
+import { towerLayout } from './world/tower/towerLayout.js';
+import { Npc } from './entities/town/Npc.js';
+import { LootManager } from './entities/items/LootManager.js';
 
 import { Character } from './model/Character.js';
 import { QuestLog } from './model/QuestLog.js';
 
-import { CameraController } from './systems/CameraController.js';
-import { CombatSystem } from './systems/CombatSystem.js';
-import { CollisionSystem } from './systems/CollisionSystem.js';
-import { SafeZoneSystem } from './systems/SafeZoneSystem.js';
-import { ProgressionSystem } from './systems/ProgressionSystem.js';
-import { QuestSystem } from './systems/QuestSystem.js';
-import { DialogSystem } from './systems/DialogSystem.js';
-import { ProficiencySystem } from './systems/ProficiencySystem.js';
-import { BuffSystem } from './systems/BuffSystem.js';
-import { ConsumableSystem } from './systems/ConsumableSystem.js';
-import { GatheringSystem } from './systems/GatheringSystem.js';
-import { CraftingSystem } from './systems/CraftingSystem.js';
-import { InteractionSystem } from './systems/InteractionSystem.js';
-import { SaveSystem } from './systems/SaveSystem.js';
-import { ZoneSystem } from './systems/ZoneSystem.js';
-import { DayNightSystem } from './systems/DayNightSystem.js';
-import { TownLifeSystem } from './systems/TownLifeSystem.js';
-import { WORLD_TIME } from './world/materials.js';
-import { applyPbrEnvironment } from './world/pbrLook.js';
-import { SpawnSystem } from './systems/SpawnSystem.js';
-import { WaypointSystem } from './systems/WaypointSystem.js';
-import { TowerSystem } from './systems/TowerSystem.js';
-import { TownSystem } from './systems/TownSystem.js';
-import { ExplorationSystem } from './systems/ExplorationSystem.js';
-import { ShopSystem } from './systems/ShopSystem.js';
-import { SettingsSystem } from './systems/SettingsSystem.js';
-import { buildHudSnapshot } from './systems/HudSnapshot.js';
+import { CameraController } from './systems/app/CameraController.js';
+import { CombatSystem } from './systems/combat/CombatSystem.js';
+import { CollisionSystem } from './systems/world/CollisionSystem.js';
+import { SafeZoneSystem } from './systems/town/SafeZoneSystem.js';
+import { ProgressionSystem } from './systems/growth/ProgressionSystem.js';
+import { QuestSystem } from './systems/quest/QuestSystem.js';
+import { DialogSystem } from './systems/quest/DialogSystem.js';
+import { CommissionSystem } from './systems/quest/CommissionSystem.js';
+import { GuideSystem } from './systems/quest/GuideSystem.js';
+import { ProficiencySystem } from './systems/growth/ProficiencySystem.js';
+import { BuffSystem } from './systems/combat/BuffSystem.js';
+import { ConsumableSystem } from './systems/combat/ConsumableSystem.js';
+import { GatheringSystem } from './systems/life/GatheringSystem.js';
+import { CraftingSystem } from './systems/life/CraftingSystem.js';
+import { InteractionSystem } from './systems/world/InteractionSystem.js';
+import { SaveSystem } from './systems/app/SaveSystem.js';
+import { ZoneSystem } from './systems/world/ZoneSystem.js';
+import { DayNightSystem } from './systems/world/DayNightSystem.js';
+import { TownLifeSystem } from './systems/town/TownLifeSystem.js';
+import { WORLD_TIME } from './world/core/materials.js';
+import { applyPbrEnvironment } from './world/core/pbrLook.js';
+import { SkillSystem } from './systems/combat/SkillSystem.js';
+import { SpawnSystem } from './systems/combat/SpawnSystem.js';
+import { WaypointSystem } from './systems/world/WaypointSystem.js';
+import { TowerSystem } from './systems/world/TowerSystem.js';
+import { TownSystem } from './systems/town/TownSystem.js';
+import { ExplorationSystem } from './systems/world/ExplorationSystem.js';
+import { ShopSystem } from './systems/town/ShopSystem.js';
+import { QualitySystem } from './systems/app/QualitySystem.js';
+import { SoundscapeSystem } from './systems/app/SoundscapeSystem.js';
+import { SettingsSystem } from './systems/app/SettingsSystem.js';
+import { buildHudSnapshot } from './systems/app/HudSnapshot.js';
 
 /**
  * 遊戲主控：建立所有模組、跑主迴圈、管理遊戲狀態（標題／遊玩／選單…）。
@@ -102,8 +107,11 @@ export class Game {
     this.safeZone = new SafeZoneSystem(this);
     this.progression = new ProgressionSystem(this);
     this.questSystem = new QuestSystem(this);
+    this.commissions = new CommissionSystem(this); // 公會委託
+    this.guide = new GuideSystem(this); // 攻略目標（下一步去哪）
     this.dialogs = new DialogSystem(this);
     this.proficiency = new ProficiencySystem(this);
+    this.skills = new SkillSystem(this); // 主動技能 R/T/F/G
     this.buffs = new BuffSystem(this);
     this.consumables = new ConsumableSystem(this);
     this.gathering = new GatheringSystem(this);
@@ -111,6 +119,7 @@ export class Game {
     this.interaction = new InteractionSystem(this);
     this.explore = new ExplorationSystem(this); // 地圖迷霧（要在 SaveSystem 之前，讀檔時才接得上）
     this.shop = new ShopSystem(this);
+    this.quality = new QualitySystem(this);
     this.settings = new SettingsSystem(this);
     this.saves = new SaveSystem(this);
     this.dayNight = new DayNightSystem(this);
@@ -119,6 +128,7 @@ export class Game {
     this.waypoints = new WaypointSystem(this);
     this.tower = new TowerSystem(this);
     this.town = new TownSystem(this); // 黑鐵宮石碑、隱藏 NPC
+    this.soundscape = new SoundscapeSystem(this); // 配樂與環境音
     this.townLife = new TownLifeSystem(this); // 長椅（坐下）、城門警衛
 
     // 小 BOSS 首殺：礦坑隧道的柵欄打開
@@ -147,7 +157,7 @@ export class Game {
   }
 
   initRenderer(container) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap; // 新版 three 已移除 PCFSoftShadowMap（會自動改用這個並警告）
@@ -182,6 +192,8 @@ export class Game {
     this.char.reset();
     this.questLog.reset();
     this.explore.reset();
+    this.commissions.reset();
+    this.shop.stock = {};
     this.stats = { playTime: 0, kills: 0, parries: 0 };
     this.resetWorld();
     this.startBoot(true);
@@ -190,10 +202,11 @@ export class Game {
   continueGame() {
     this.saves.load();
     this.resetWorld();
+    this.saves.restoreLoot();
     this.startBoot(false);
   }
 
-  /** 進入登入演出「登塔同步」（ui/BootSequence.jsx），每次進遊戲都會播 */
+  /** 進入登入演出「登塔同步」（ui/screens/BootSequence.jsx），每次進遊戲都會播 */
   startBoot(isNew) {
     this.audio.ensure();
     this.input.clear();
@@ -267,6 +280,7 @@ export class Game {
     this.hitstop = 0;
     this.slowmo = 0;
     this.endTimer = 0;
+    this.skills.reset();
     this.buffs.clear(); // 料理、藥劑效果不保留
     this.player.reset(this.waypoints.respawnPoint(), this.char.potionsMax);
     this.progression.applyStats();
@@ -282,7 +296,8 @@ export class Game {
     this.safeZone.reset();
     this.gathering.reset();
     this.consumables.cooldown = 0;
-    this.camera.reset(this.player.pos);
+    this.camera.reset();
+    this.camera.yaw = Math.PI; // 背對傳送石，看向城鎮
     this.tower.sync();
     this.world.scatter.warm(this.player.pos.x, this.player.pos.z);
     this.spawns.update(0, true);
@@ -338,6 +353,7 @@ export class Game {
   // ---------- 主迴圈 ----------
   loop() {
     this.raf = requestAnimationFrame(this.loop);
+    this.quality.update();
     this.frame(Math.min(this.clock.getDelta(), 0.05));
   }
 
@@ -347,6 +363,7 @@ export class Game {
     if (this.state === 'playing' || this.state === 'ending') this.update(realDt);
     else this.effects.update(0, realDt);
 
+    this.soundscape.update(realDt);
     this.camera.update(realDt);
     this.npcs.forEach((n) => n.update(realDt, this));
     this.enemies.forEach((e) => e.updateUI(this));
@@ -383,6 +400,7 @@ export class Game {
     this.player.update(dt, this);
     this.gathering.update(dt);
     this.crafting.update(dt);
+    this.skills.update(dt);
     this.buffs.update(dt);
     this.consumables.update(dt);
     for (const e of this.enemies) e.update(dt, this);
@@ -464,6 +482,7 @@ export class Game {
     document.removeEventListener('pointerlockchange', this.onLockChange);
     this.canvas.removeEventListener('click', this.onCanvasClick);
     this.input.dispose();
+    this.saves.dispose();
     this.itemIcons.dispose();
     this.events.clear();
     this.enemies.forEach((e) => e.dispose(this.scene));

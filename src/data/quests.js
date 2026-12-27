@@ -1,7 +1,11 @@
 // 任務與 NPC 資料
-import { START_TOWN } from './worldMap.js';
+import { START_TOWN, MINE_TOWN, towerTownAt } from './worldMap.js';
 
 const town = (dx, dz) => [START_TOWN.x + dx, 0, START_TOWN.z + dz]; // 起始之鎮中心為原點
+const towerTown = (lx, lz) => {
+  const [x, z] = towerTownAt(lx, lz);
+  return [x, 0, z];
+};
 // objective.kind: kill（target 可為 boar_any / boar / rockboar / boss）或 collect（target 為材料 id）
 // reward：exp / col（金錢）/ item（UNIQUE_ITEMS id）/ potionsMax / consumables（{ 消耗品 id: 數量 }）
 
@@ -53,7 +57,7 @@ export const QUESTS = {
     type: 'side',
     name: '藥草的用途',
     giver: 'alchemist',
-    desc: '營地附近的草叢長了不少藥草。採 4 株給我，我就教你怎麼用店裡的調藥桌。對了，隔壁鐵匠鋪的鍛造台和餐廳的烹飪爐也都能借用喔。',
+    desc: '城外的草叢長了不少藥草。採 4 株給我，我就教你怎麼用店裡的調藥桌。對了，隔壁鐵匠鋪的鍛造台和餐廳的烹飪爐也都能借用喔。',
     objective: { kind: 'collect', target: 'herb', count: 4, label: '藥草' },
     consume: true,
     reward: { exp: 40, col: 40, consumables: { hi_potion: 2 } },
@@ -82,12 +86,13 @@ export const NPCS = [
   {
     id: 'merchant',
     name: '情報商 薇拉',
-    pos: town(95, -26), // 東北的死巷底（world/startStreets.js › TOWN.merchant）
+    pos: town(95, -26), // 東北的死巷底（world/town/startStreets.js › TOWN.merchant）
     hidden: true, // 第一次走到面前才會出現在地圖上（TownSystem）
     look: { style: 'guide', coat: '#3a5a8a', coatDark: '#2a4266', pants: '#3a3040', hair: '#d8a040', eyes: '#5a3a2a' },
     greeting: '收購材料、裝備，也賣各地的地圖情報。沒去過的地方，先看看地圖總不會吃虧吧？',
     quests: [],
     service: 'shop',
+    shop: 'info',
   },
   {
     id: 'innkeeper',
@@ -102,8 +107,40 @@ export const NPCS = [
     id: 'guild',
     name: '公會接待 菈妮雅',
     pos: town(-99.6, -8.8), // 西街公會的櫃台前
+    service: 'board',
     look: { style: 'guide', coat: '#2e3a5a', coatDark: '#1e2840', pants: '#2a2a3a', hair: '#c8b8e8', eyes: '#5a4a8a' },
-    greeting: '這裡是冒險者公會。委託板還在整理中，之後會有各式各樣的委託，請再過來看看喔。',
+    greeting: '這裡是冒險者公會。委託板上有各式各樣的委託，完成後回來找我領報酬。做得越多，公會階級就越高喔。',
     quests: [],
+  },
+  // 三座城鎮的裝備店（名字先用職稱，之後要取名、寫故事直接改這裡）
+  {
+    id: 'smith',
+    name: '鐵匠鋪老闆',
+    pos: town(-67, 7.6), // 西街鐵匠鋪的騎樓
+    look: { style: 'smith', coat: '#6a3a2a', coatDark: '#4a281e', pants: '#3a3230', hair: '#2a2422', eyes: '#4a3a2a' },
+    greeting: '武器防具都在這，隔一陣子會換一批貨。想自己動手的話，旁邊的鍛造台隨你用。',
+    quests: [],
+    service: 'shop',
+    shop: 'smith',
+  },
+  {
+    id: 'mine_trader',
+    name: '礦鎮補給商',
+    pos: [MINE_TOWN.x + 12, 0, MINE_TOWN.z - 15], // 礦工小鎮的熔爐旁
+    look: { style: 'smith', coat: '#5a5240', coatDark: '#403a2e', pants: '#3a3a3a', hair: '#9a8a70', eyes: '#3a4a3a' },
+    greeting: '從隧道那頭過來的？不簡單。高地的狼跑得很快，裝備別省。',
+    quests: [],
+    service: 'shop',
+    shop: 'mine',
+  },
+  {
+    id: 'tower_trader',
+    name: '塔下裝備商',
+    pos: towerTown(-15, 8), // 塔下小鎮中央廣場的鍛造台旁
+    look: { style: 'guide', coat: '#4a3a6a', coatDark: '#342a4c', pants: '#2a2a3a', hair: '#e0d8d0', eyes: '#5a4a8a' },
+    greeting: '要進塔的話，藥水帶夠了嗎？塔頂那傢伙的重擊，用擋的可擋不住。',
+    quests: [],
+    service: 'shop',
+    shop: 'tower',
   },
 ];

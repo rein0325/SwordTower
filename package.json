@@ -8,7 +8,8 @@
     "debug": "vite --open /debug.html",
     "build": "vite build",
     "preview": "vite preview",
-    "check-docs": "node scripts/check-docs.mjs"
+    "check-docs": "node scripts/build-index.mjs && node scripts/check-docs.mjs",
+    "docs:index": "node scripts/build-index.mjs"
   },
   "dependencies": {
     "@pixiv/three-vrm": "^3.6.1",

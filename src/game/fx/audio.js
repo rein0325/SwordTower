@@ -56,6 +56,28 @@ export class Sfx {
     src.stop(t + dur + 0.02);
   }
 
+  /** 設定頁：音效、音樂、環境音 */
+  setVolumes({ volume, music, ambience }) {
+    this.volume = volume;
+    if (this.master) this.master.gain.value = 0.35 * volume;
+    this.volMusic = music;
+    this.volAmb = ambience;
+    this.music?.setVolumes(music, ambience);
+  }
+
+  /** 主動技能的施放聲 */
+  skill(kind) {
+    if (kind === 'thrust') {
+      this.noise(0.35, 0.35, 1400, 'bandpass', 0.6);
+      this.tone(320, 0.25, 'sawtooth', 0.06, 1200, 0.08);
+    } else if (kind === 'wave') {
+      this.noise(0.25, 0.3, 2200, 'bandpass', 0.8);
+      this.tone(1100, 0.5, 'triangle', 0.16, 420, 0.18);
+    } else if (kind === 'slam') {
+      this.tone(90, 0.5, 'sawtooth', 0.1, 220);
+    } else this.swing(true);
+  }
+
   swing(heavy = false) {
     this.noise(heavy ? 0.22 : 0.14, heavy ? 0.35 : 0.22, heavy ? 900 : 1600, 'bandpass', 0.8);
   }

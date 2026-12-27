@@ -48,11 +48,11 @@
 
 | 問題 | 調整位置 |
 |---|---|
-| 角色太高或太矮 | `src/game/entities/vrmModel.js` › `TARGET_HEIGHT`（目前 1.8 公尺） |
+| 角色太高或太矮 | `src/game/entities/player/vrmModel.js` › `TARGET_HEIGHT`（目前 1.8 公尺） |
 | 胸甲、肩甲大小或位置 | `vrmModel.js` 的 `sizeScale`、`chest.position`；零件形狀在 `armorPieces.js` |
 | 劍拿的位置 | `vrmModel.js` 的 `hand.swordPivot.position.y` |
 | 手肘彎度、膝蓋彎度 | `vrmModel.js` › `syncVrmPose()` |
-| 動作姿勢本身 | `src/game/entities/PlayerAnimator.js`（程式人物和 VRM 共用） |
+| 動作姿勢本身 | `src/game/entities/player/PlayerAnimator.js`（程式人物和 VRM 共用） |
 
 ## NPC
 NPC 不需要換裝，之後可以直接用 VRoid Hub 上的現成角色。挑的時候要確認作者允許「其他人使用」，也允許你需要的用途（例如商用、修改）。挑好把網址給 Claude，一起確認條款後再接進遊戲。

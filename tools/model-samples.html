@@ -34,17 +34,17 @@
 <script type="module">
   import * as THREE from 'three';
   import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-  import { buildPlayerModel } from '/src/game/entities/playerModel.js';
-  import { Guard } from '/src/game/entities/Guard.js';
-  import { buildBoar } from '/src/game/entities/boarModel.js';
-  import { buildWolf } from '/src/game/entities/wolfModel.js';
-  import { buildKobold } from '/src/game/entities/koboldModel.js';
-  import { buildKoboldLord } from '/src/game/entities/koboldLordModel.js';
-  import { buildGolem } from '/src/game/entities/bossModel.js';
-  import { buildHumanSample } from '/src/game/entities/lowpoly/humanSamples.js';
-  import { buildBoarSample, buildWolfSample } from '/src/game/entities/lowpoly/beastSamples.js';
-  import { buildKoboldSample } from '/src/game/entities/lowpoly/koboldSamples.js';
-  import { buildGolemSample } from '/src/game/entities/lowpoly/golemSample.js';
+  import { buildPlayerModel } from '/src/game/entities/player/playerModel.js';
+  import { Guard } from '/src/game/entities/town/Guard.js';
+  import { buildBoar } from '/tools/old-models/boarModel.js';
+  import { buildWolf } from '/tools/old-models/wolfModel.js';
+  import { buildKobold } from '/tools/old-models/koboldModel.js';
+  import { buildKoboldLord } from '/tools/old-models/koboldLordModel.js';
+  import { buildGolem } from '/src/game/entities/enemies/bossModel.js';
+  import { buildHumanSample } from '/tools/old-models/humanSamples.js';
+  import { buildBoarSample, buildWolfSample } from '/src/game/entities/enemies/lowpoly/beastSamples.js';
+  import { buildKoboldSample } from '/src/game/entities/enemies/lowpoly/koboldSamples.js';
+  import { buildGolemSample } from '/src/game/entities/enemies/lowpoly/golemSample.js';
   import { NPCS } from '/src/data/quests.js';
   import { ENEMY_TYPES } from '/src/data/config.js';
 

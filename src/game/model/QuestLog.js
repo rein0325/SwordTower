@@ -102,6 +102,7 @@ export class QuestLog {
 
   load(d) {
     this.reset();
-    if (d?.states) this.states = d.states;
+    // 任務改名或刪掉時，舊存檔裡的就忽略
+    for (const [id, s] of Object.entries(d?.states || {})) if (QUESTS[id]) this.states[id] = s;
   }
 }

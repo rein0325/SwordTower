@@ -1,16 +1,16 @@
 import * as THREE from 'three';
-import { mesh, seeded } from './materials.js';
-import { buildSky } from './sky.js';
-import { terrainMaterial, buildGrass } from './terrain.js';
-import { Scatter } from './scatter.js';
-import { buildStartTown } from './startTown.js';
-import { buildMountains } from './mountains.js';
-import { buildSmallTowns } from './smallTowns.js';
-import { buildWildHouses } from './wildHouses.js';
-import { buildTowerInterior } from './towerInterior.js';
-import { placements } from './placements.js';
+import { mesh, seeded } from './core/materials.js';
+import { buildSky } from './nature/sky.js';
+import { terrainMaterial, buildGrass } from './nature/terrain.js';
+import { Scatter } from './nature/scatter.js';
+import { buildStartTown } from './town/startTown.js';
+import { buildMountains } from './nature/mountains.js';
+import { buildSmallTowns } from './town/smallTowns.js';
+import { buildWildHouses } from './nature/wildHouses.js';
+import { buildTowerInterior } from './tower/towerInterior.js';
+import { placements } from './nature/placements.js';
 import { MAP_RADIUS } from '../../data/worldMap.js';
-import { terrainGeometry } from './height.js';
+import { terrainChunks } from './nature/height.js';
 
 /**
  * 建立第一層「試煉之地」（直徑 4 公里，版面在 data/worldMap.js）：
@@ -39,10 +39,10 @@ export function buildWorld(scene) {
   sun.shadow.normalBias = 0.03;
   scene.add(sun, sun.target);
 
-  // 地面：草色、土路、石板街、山岩、迷宮石板都在同一個 shader 裡依座標算出來（world/terrain.js）
-  // 有起伏的地面網格（world/height.js）；外圈再墊一片平地，蓋到地圖外的山腳
+  // 地面：草色、土路、石板街、山岩、迷宮石板都在同一個 shader 裡依座標算出來（world/nature/terrain.js）
+  // 有起伏的地面網格（world/nature/height.js）；外圈再墊一片平地，蓋到地圖外的山腳
   const mat = terrainMaterial();
-  scene.add(mesh(terrainGeometry(), mat, { cast: false, receive: true }));
+  scene.add(...terrainChunks(mat));
   const under = mesh(new THREE.CircleGeometry(MAP_RADIUS + 400, 160), mat, { cast: false, receive: true });
   under.rotation.x = -Math.PI / 2;
   under.position.y = -0.3;

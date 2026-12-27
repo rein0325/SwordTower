@@ -1,7 +1,7 @@
 import { PLAYER } from '../../data/config.js';
 import { BOSS_PLAZA, MINE_TOWN, MOUNTAIN, PLAYER_SPAWN, ZONES, toWorld } from '../../data/worldMap.js';
-import { heightAt } from '../world/height.js';
-import { towerLayout } from '../world/towerLayout.js';
+import { heightAt } from '../world/nature/height.js';
+import { towerLayout } from '../world/tower/towerLayout.js';
 
 /**
  * 除錯版（開 /debug.html，或 npm run debug）：和正式版同一份程式，只是多了這些：
@@ -28,6 +28,7 @@ export function installDebugMode(game) {
   ];
 
   const st = { speed: 1, fly: false, god: true, fog: true, help: true, savedFog: null };
+  game.debugState = st; // 測試工具要能關掉無敵（tools/playtest/playbot.js）
   const base = { walk: PLAYER.walkSpeed, run: PLAYER.runSpeed };
   const errors = new Map(); // 訊息 -> { n, where, kind }
   let dirty = true; // 錯誤清單有變，下一幀重畫

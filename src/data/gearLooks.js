@@ -8,25 +8,43 @@ export const ARMOR_LOOKS = {
   chain_coat: { type: 'mail', color: '#a9b2bd', trim: '#6b4429' },
   copper_mail: { type: 'mail', color: '#d08a5a', trim: '#6b4429' },
   iron_plate: { type: 'plate', color: '#a3afbd', trim: '#4c525e' },
+  steel_plate: { type: 'plate', color: '#7f93ad', trim: '#c9a24a' },
+  tower_plate: { type: 'plate', color: '#3f4a63', trim: '#d9b45a' },
 };
 const DEFAULT_ARMOR = { type: 'coat', color: '#2f6b94', trim: '#f1efe6' };
 
-/** 飾品：type 決定造型（ring 戒指、charm 護符、pendant 墜飾），metal 金屬色，gem 寶石色（null 用稀有度色） */
+/** 飾品：type 決定造型（ring 戒指、charm 護符、pendant 墜飾、bracelet 手環、earring 耳環、necklace 牙鍊），metal 金屬色，gem 寶石色（null 用稀有度色） */
 export const ACCESSORY_LOOKS = {
   copper_ring: { type: 'ring', metal: '#d08a5a', gem: null },
-  hunter_charm: { type: 'charm', metal: '#6b4429', gem: '#f3e6c8' }, // 獸牙
+  hunter_charm: { type: 'earring', metal: '#c9a24a', gem: '#f3e6c8', drop: 'fang' }, // 獸牙
   green_pendant: { type: 'pendant', metal: '#c9a24a', gem: '#4fd17a' },
-  crystal_charm: { type: 'charm', metal: '#cfd9f2', gem: '#7fd8ff' },
+  crystal_charm: { type: 'bracelet', metal: '#cfd9f2', gem: '#7fd8ff', beads: 'gem' },
+  silver_ring: { type: 'ring', metal: '#dfe6ee', gem: '#6fa8ff' },
+  amber_ring: { type: 'ring', metal: '#c9a24a', gem: '#ff9a2e' },
+  bone_bracelet: { type: 'bracelet', metal: '#efe3c8', gem: '#c98a5a', beads: 'bone' },
+  fang_earring: { type: 'earring', metal: '#d08a5a', gem: '#f6ecd4', drop: 'fang' },
+  moon_earring: { type: 'earring', metal: '#dfe6ee', gem: '#c9b8ff', drop: 'moon' },
+  wolf_necklace: { type: 'necklace', metal: '#6b4429', gem: '#f3e6c8' },
   wind_charm: { type: 'charm', metal: '#c9a24a', gem: '#7fe8d0' },
 };
 const DEFAULT_ACCESSORY = { type: 'ring', metal: '#c9a24a', gem: null };
 
-/** 頭、褲子、鞋子、手套、副手：type 決定造型，color 主色，trim 鑲邊／毛邊色（模型在 entities/gearPartModels.js） */
+/** 頭、褲子、鞋子、手套、副手：type 決定造型，color 主色，trim 鑲邊／毛邊色（模型在 entities/items/gearPartModels.js） */
 export const PART_LOOKS = {
   // 頭：cap 皮帽、helm 金屬盔
   leather_cap: { type: 'cap', color: '#94603c', trim: '#e0cba0' },
   iron_helm: { type: 'helm', color: '#a3afbd', trim: '#5c6472' },
   copper_helm: { type: 'helm', color: '#d08a5a', trim: '#7a4a2c' },
+  steel_helm: { type: 'helm', color: '#7f93ad', trim: '#c9a24a' },
+  tower_helm: { type: 'helm', color: '#3f4a63', trim: '#d9b45a' },
+  steel_greaves: { type: 'plate', color: '#7f93ad', trim: '#c9a24a' },
+  tower_greaves: { type: 'plate', color: '#3f4a63', trim: '#d9b45a' },
+  steel_boots: { type: 'plate', color: '#7f93ad', trim: '#c9a24a', sole: '#3c424e' },
+  tower_boots: { type: 'plate', color: '#3f4a63', trim: '#d9b45a', sole: '#23283a' },
+  steel_gauntlets: { type: 'plate', color: '#7f93ad', trim: '#c9a24a' },
+  tower_gauntlets: { type: 'plate', color: '#3f4a63', trim: '#d9b45a' },
+  steel_kite: { type: 'kite', color: '#7a3f3a', trim: '#c9d3e0' },
+  tower_shield: { type: 'kite', color: '#3f4a63', trim: '#d9b45a' },
   // 褲子：cloth 布褲、mail 鎖甲、plate 甲片
   cloth_pants: { type: 'cloth', color: '#5d7391', trim: '#c9b48c' },
   chain_greaves: { type: 'mail', color: '#a9b2bd', trim: '#6b4429' },

@@ -36,25 +36,11 @@ export const PLAYER = {
     { duration: 0.68, hitStart: 0.22, hitEnd: 0.33, cancelAt: 0.48, motion: 3.0, range: 3.0, arc: 100, lunge: 4.5, swing: 'overhead', knockback: 6 },
   ],
 
-  skill: {
-    name: '旋風斬',
-    cooldown: 6,
-    duration: 0.72,
-    hitTimes: [0.2, 0.42],
-    motion: 2.2,
-    radius: 3.5,
-    staminaCost: 25,
-    knockback: 5,
-  },
-
   staggerBonus: 1.5, // 敵人僵直中受到的傷害倍率
   defenseK: 60, // 減傷 = def / (def + defenseK)
   autoAimRange: 5,
   interactRange: 2.8,
 };
-
-// 旋風斬熟練度 Lv 5 起的三段斬擊時間點
-export const WHIRLWIND_EXTRA_HIT = 0.6;
 
 export const ENEMY_TYPES = {
   boar: {
@@ -127,7 +113,7 @@ export const ENEMY_TYPES = {
     model: 'wolf',
     level: 7,
     exp: 46,
-    maxHp: 210,
+    maxHp: 480,
     radius: 0.8,
     scale: 1.35,
     color: '#7a7f88',
@@ -150,7 +136,7 @@ export const ENEMY_TYPES = {
     kind: 'miner',
     level: 6,
     exp: 38,
-    maxHp: 180,
+    maxHp: 340,
     radius: 0.55,
     scale: 1.1,
     color: '#a8704a',
@@ -172,7 +158,7 @@ export const ENEMY_TYPES = {
     kind: 'scout',
     level: 9,
     exp: 62,
-    maxHp: 260,
+    maxHp: 720,
     radius: 0.55,
     scale: 1.1,
     color: '#b58a55',
@@ -194,7 +180,7 @@ export const ENEMY_TYPES = {
     kind: 'warrior',
     level: 11,
     exp: 95,
-    maxHp: 480,
+    maxHp: 1300,
     radius: 0.65,
     scale: 1.3,
     color: '#a8683a',
@@ -218,14 +204,14 @@ export const BOSS = {
   firstKillEvent: 'bossFirstKill',
   level: 5,
   exp: 300,
-  maxHp: 1500,
+  maxHp: 6000,
   radius: 1.5,
   speed: 3.4,
   aggroRange: 19,
   turnSpeed: 3.2,
   idleTime: [0.5, 1.2],
   staggerTime: 2.4,
-  poise: { max: 260, decay: 18, delay: 2.5 }, // 硬直條：累積傷害到 max 就倒地；停手 delay 秒後每秒退 decay
+  poise: { max: 900, decay: 40, delay: 2.5, grow: 1.35 }, // 硬直條：累積傷害到 max 就倒地；停手 delay 秒後每秒退 decay；每倒一次 max × grow（最多 3 倍，避免連續倒地打不還手）
   flashLead: 0.42, // 眼睛紅光閃爍到攻擊命中的時間
   respawnTime: 120,
   attacks: {
@@ -247,7 +233,7 @@ export const LORD = {
   enrageText: '領主扯下斗篷！攻擊變快了',
   level: 13,
   exp: 1200,
-  maxHp: 7800,
+  maxHp: 39000,
   bars: 3, // 三條血：每條 maxHp / 3，打掉一條會怒吼
   radius: 1.4,
   hitHeight: 3.2,
@@ -257,7 +243,7 @@ export const LORD = {
   turnSpeed: 3.4,
   idleTime: [0.4, 1.0],
   staggerTime: 2.2,
-  poise: { max: 620, decay: 30, delay: 2.2 },
+  poise: { max: 4200, decay: 120, delay: 2.2, grow: 1.35 },
   flashLead: 0.42,
   respawnTime: 300,
   attacks: {
@@ -272,7 +258,7 @@ export const LORD = {
   firstKillDrop: 'rustfang',
 };
 
-// 地圖版面（城鎮、道路、區域、傳送石）在 data/worldMap.js；怪物群與採集點的撒放規則在 game/world/placements.js
+// 地圖版面（城鎮、道路、區域、傳送石）在 data/worldMap.js；怪物群與採集點的撒放規則在 game/world/nature/placements.js
 export const WORLD = {
   enemyLeash: 30, // 一般怪物離開出生點超過這個距離就回去
   bossLeash: 34, // BOSS 離開出生點超過這個距離就回去並回滿血
@@ -285,7 +271,7 @@ export const MENU_KEYS = [
   ['KeyV', 'weapon'],
 ];
 
-// 畫面外觀（world/pbrLook.js）
+// 畫面外觀（world/core/pbrLook.js）
 // pbr: true = 半寫實 PBR（環境反射＋石材灰泥凹凸）；false = 改回原本的平滑積木外觀。
 // 不改這裡也能臨時切換：網址加 ?look=classic（原本）或 ?look=pbr。人物、怪物、武器一律維持原本材質。
 export const LOOK = {

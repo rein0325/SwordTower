@@ -3,10 +3,18 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>PROJECT: TOWER — 原型</title>
+    <title>PROJECT: TOWER</title>
+    <meta name="description" content="原創的網頁 3D 動作 RPG：從起始之鎮出發，登上迷宮高塔。" />
+    <style>
+      body { margin: 0; background: #0d1b30; }
+      #loading { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; color: #fff; font: 700 15px/1.8 system-ui, 'Microsoft JhengHei', sans-serif; background: #0d1b30; z-index: 99; transition: opacity 0.6s; }
+      #loading b { display: block; font-size: 56px; line-height: 1.1; }
+      #loading.done { opacity: 0; pointer-events: none; }
+    </style>
   </head>
   <body>
     <div id="root"></div>
+    <div id="loading"><b>TOWER</b><span>正在建立第一層的地形與城鎮…</span></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

@@ -1,5 +1,5 @@
 import { START_TOWN } from '../data/worldMap.js';
-import { segDistance } from './systems/CollisionSystem.js';
+import { segDistance } from './systems/world/CollisionSystem.js';
 
 /**
  * 開發模式測試工具：window.__dev（只在 dev server 掛上，正式版不會有）。

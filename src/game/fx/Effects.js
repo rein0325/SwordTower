@@ -1,6 +1,10 @@
 import * as THREE from 'three';
+import { heightAt } from '../world/nature/height.js';
 
 const _v = new THREE.Vector3();
+const _m = new THREE.Matrix4();
+const _c = new THREE.Color();
+const MAX_SPARKS = 400;
 
 /** 粒子、衝擊波、傷害數字、畫面閃光、橫幅文字 */
 export class Effects {
@@ -14,8 +18,16 @@ export class Effects {
     this.sprites = []; // 命中閃光、煙塵（面向鏡頭的貼圖）
     this.starTex = makeTexture(drawStar);
     this.puffTex = makeTexture(drawPuff);
-    this.sparkGeo = new THREE.BoxGeometry(0.09, 0.09, 0.09);
-    this.matCache = new Map();
+    this.sparkMesh = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.09, 0.09, 0.09),
+      new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
+      MAX_SPARKS
+    );
+    this.sparkMesh.setColorAt(0, _c.set('#ffffff'));
+    this.sparkMesh.count = 0;
+    this.sparkMesh.visible = false;
+    this.sparkMesh.frustumCulled = false;
+    scene.add(this.sparkMesh);
 
     this.flashEl = document.createElement('div');
     this.flashEl.className = 'screen-flash';
@@ -50,23 +62,15 @@ export class Effects {
     setTimeout(() => el.remove(), 4300);
   }
 
-  mat(color) {
-    if (!this.matCache.has(color)) {
-      this.matCache.set(color, new THREE.MeshBasicMaterial({ color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
-    }
-    return this.matCache.get(color);
-  }
-
+  /** 火花：全部共用一個 InstancedMesh（一次繪製），超過上限就蓋掉最舊的 */
   sparks(pos, color, count = 10, speed = 4) {
-    const mat = this.mat(color);
+    const floor = heightAt(pos.x, pos.z) + 0.03;
     for (let i = 0; i < count; i++) {
-      const m = new THREE.Mesh(this.sparkGeo, mat);
-      m.position.copy(pos);
-      const v = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.8 + 0.1, Math.random() - 0.5).normalize().multiplyScalar(speed * (0.4 + Math.random() * 0.8));
       const life = 0.35 + Math.random() * 0.35;
-      this.scene.add(m);
-      this.particles.push({ m, v, life, max: life });
+      const v = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.8 + 0.1, Math.random() - 0.5).normalize().multiplyScalar(speed * (0.4 + Math.random() * 0.8));
+      this.particles.push({ p: pos.clone(), v, life, max: life, floor, c: _c.set(color).clone() });
     }
+    if (this.particles.length > MAX_SPARKS) this.particles.splice(0, this.particles.length - MAX_SPARKS);
   }
 
   /** 命中瞬間的十字閃光；crit 時更大、帶黃色 */
@@ -87,7 +91,7 @@ export class Effects {
       const s = new THREE.Sprite(mat);
       const a = Math.random() * Math.PI * 2;
       const r = Math.random() * 0.5;
-      s.position.set(pos.x + Math.cos(a) * r, 0.25 + Math.random() * 0.2, pos.z + Math.sin(a) * r);
+      s.position.set(pos.x + Math.cos(a) * r, pos.y + 0.25 + Math.random() * 0.2, pos.z + Math.sin(a) * r);
       this.scene.add(s);
       const life = 0.5 + Math.random() * 0.35;
       this.sprites.push({ s, life, max: life, from: 0.4, to: 1.1 + Math.random() * 0.6, rise: 0.6, fade: 0.75 });
@@ -100,7 +104,7 @@ export class Effects {
       new THREE.MeshBasicMaterial({ color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
     );
     m.rotation.x = -Math.PI / 2;
-    m.position.set(pos.x, 0.08, pos.z);
+    m.position.set(pos.x, Math.max(pos.y, heightAt(pos.x, pos.z)) + 0.12, pos.z);
     this.scene.add(m);
     this.rings.push({ m, radius, life, max: life });
   }
@@ -146,17 +150,27 @@ export class Effects {
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.life -= dt;
+      if (p.life <= 0) {
+        this.particles.splice(i, 1);
+        continue;
+      }
       p.v.y -= 9 * dt;
-      p.m.position.addScaledVector(p.v, dt);
-      if (p.m.position.y < 0.03) {
-        p.m.position.y = 0.03;
+      p.p.addScaledVector(p.v, dt);
+      if (p.p.y < p.floor) {
+        p.p.y = p.floor;
         p.v.multiplyScalar(0.5);
       }
-      p.m.scale.setScalar(Math.max(0.01, p.life / p.max));
-      if (p.life <= 0) {
-        this.scene.remove(p.m);
-        this.particles.splice(i, 1);
-      }
+    }
+    this.particles.forEach((p, i) => {
+      const k = Math.max(0.01, p.life / p.max);
+      this.sparkMesh.setMatrixAt(i, _m.makeScale(k, k, k).setPosition(p.p));
+      this.sparkMesh.setColorAt(i, p.c);
+    });
+    this.sparkMesh.count = this.particles.length;
+    this.sparkMesh.visible = this.particles.length > 0;
+    if (this.sparkMesh.visible) {
+      this.sparkMesh.instanceMatrix.needsUpdate = true;
+      this.sparkMesh.instanceColor.needsUpdate = true;
     }
     for (let i = this.rings.length - 1; i >= 0; i--) {
       const r = this.rings[i];
@@ -209,7 +223,6 @@ export class Effects {
   }
 
   clear() {
-    for (const p of this.particles) this.scene.remove(p.m);
     for (const r of this.rings) this.scene.remove(r.m);
     for (const n of this.numbers) n.el.remove();
     for (const p of this.sprites) {

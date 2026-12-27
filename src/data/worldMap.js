@@ -71,7 +71,7 @@ export const BOSS_PLAZA = { x: bpx, z: bpz, radius: 26 };
 
 export const MOUNTAIN = { u0: 150, u1: 400 };
 /**
- * 礦坑隧道：山脈裡的彎曲迷宮（版面由 game/world/tunnelLayout.js 產生）。
+ * 礦坑隧道：山脈裡的彎曲迷宮（版面由 game/world/nature/tunnelLayout.js 產生）。
  * maze：NU × NV 個節點（u 方向 × 側向 v），側向間距 dv；hw 通道半寬、mouthHw 洞口半寬；
  * loops 額外打通的環路數、bend 每條通道中間折出去的最大距離。
  */
@@ -214,7 +214,7 @@ export const ZONES = {
 
 /**
  * 高塔內部：和外面的地圖分開，放在地圖圈外很遠的地方（玩家看不到彼此）。
- * 每層是圓形（半徑 R，和高塔一樣大），裡面是像礦坑那樣彎彎曲曲的岩洞通道（版面 world/towerLayout.js）：
+ * 每層是圓形（半徑 R，和高塔一樣大），裡面是像礦坑那樣彎彎曲曲的岩洞通道（版面 world/tower/towerLayout.js）：
  * 節點排成 rings 圈 × 每圈 sectors 個，深度優先走出迷宮後再打通 loops 條環路；hw 通道半寬、bend 通道中間折出去的距離。
  * 三層＋塔頂王座之間，各層沿 x 軸排開，相隔 gap。
  */
@@ -245,7 +245,7 @@ export const SAFE_ZONES = [
 // ---------- 傳送石 ----------
 const [pwx, pwz] = toWorld(84, 18);
 export const WAYPOINTS = [
-  { id: 'start', name: '起始之鎮', x: stx, z: stz, y: 0.9, open: true }, // 中央廣場的祭壇上（world/startStreets.js › TOWN.altar）
+  { id: 'start', name: '起始之鎮', x: stx, z: stz, y: 0.9, open: true }, // 中央廣場的祭壇上（world/town/startStreets.js › TOWN.altar）
   { id: 'plaza', name: '苔岩廣場', x: pwx, z: pwz },
   { id: 'mine', name: '礦工小鎮', x: mtx + 10, z: mtz + 10 },
   { id: 'tower', name: '塔下小鎮', x: ttx, z: ttz },

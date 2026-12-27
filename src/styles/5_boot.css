@@ -1,0 +1,113 @@
+/* ---------- 登入演出「登塔同步」（ui/screens/BootSequence.jsx） ---------- */
+.boot-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: #060a15;
+  cursor: default;
+  user-select: none;
+}
+.boot-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.boot-log {
+  position: absolute;
+  left: 8vw;
+  top: 50%;
+  transform: translateY(-50%);
+  font-family: 'Consolas', 'Microsoft JhengHei', monospace;
+  color: #bfe9ff;
+  font-size: 15px;
+  letter-spacing: 0.12em;
+  text-shadow: 0 0 8px #6fd3ff88;
+}
+.boot-line {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 260px;
+  margin: 10px 0;
+  padding-left: 10px;
+  border-left: 2px solid #6fd3ff;
+  animation: boot-in 0.25s ease-out;
+}
+.boot-line span {
+  margin-left: auto;
+  color: #8fb6cc;
+}
+.boot-line span.ok {
+  color: var(--anime-gold, #ffd76a);
+}
+.boot-name form {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+.boot-name input {
+  width: 150px;
+  background: #0d1a33;
+  border: 1px solid #6fd3ff;
+  color: #fff;
+  font: inherit;
+  padding: 4px 8px;
+  outline: none;
+  box-shadow: 0 0 10px #6fd3ff55;
+}
+.boot-name button {
+  background: #6fd3ff;
+  border: none;
+  color: #0b1830;
+  font: inherit;
+  font-weight: bold;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.boot-welcome {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  text-shadow: 0 2px 0 #12203a, 0 0 18px #12203a99;
+}
+.boot-welcome h1 {
+  margin: 10px 0;
+  font-size: clamp(36px, 6vw, 72px);
+  letter-spacing: 0.18em;
+}
+.boot-sub {
+  font-size: 15px;
+  letter-spacing: 0.3em;
+  color: #fff8d8;
+}
+.boot-floor {
+  font-size: 20px;
+  letter-spacing: 0.4em;
+}
+.boot-enter {
+  margin-top: 48px;
+  font-size: 14px;
+  letter-spacing: 0.25em;
+  animation: boot-blink 1.4s ease-in-out infinite;
+}
+.boot-skip {
+  position: absolute;
+  right: 24px;
+  bottom: 20px;
+  color: #ffffff66;
+  font-size: 12px;
+  letter-spacing: 0.15em;
+}
+@keyframes boot-in {
+  from { opacity: 0; transform: translateX(-12px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes boot-blink {
+  50% { opacity: 0.35; }
+}
+

@@ -1,5 +1,5 @@
 /**
- * 樓層攻略紀錄：黑鐵宮的進度石碑（systems/TownSystem.js）讀這份。
+ * 樓層攻略紀錄：黑鐵宮的進度石碑（systems/town/TownSystem.js）讀這份。
  * checkpoints 的 flag 是 char.flags 的欄位（ProgressionSystem 在首殺時設定）。
  * 之後新增樓層時，在這裡加一筆即可，石碑會自動多刻一行。
  */

@@ -5,7 +5,7 @@ import { rollWeaponLook } from './weaponLooks.js';
 // 稀有度七級：普通(白) → 優秀(綠) → 精良(藍) → 極品(黃) → 史詩(紫) → 傳說(紅) → 神話(彩虹變色)
 // 傳說的掉落權重為 0：只能由玩家鍛造取得（企畫書 9.2），玩家鍛造的上限就是傳說。
 // 神話：全遊戲只有 14 把固定的神話武器（之後在 UNIQUE_ITEMS 逐一設計），不會隨機掉落，也鍛造不出來。
-// rainbow: true 的稀有度在介面上會循環變色（index.css › .rainbow-text / .rainbow-border），color 只是備用色。
+// rainbow: true 的稀有度在介面上會循環變色（styles/ › .rainbow-text / .rainbow-border），color 只是備用色。
 
 export const RARITY = {
   common: { name: '普通', color: '#e8ecf2', mult: 1, affixes: 0, weight: 52 },
@@ -81,6 +81,25 @@ export const BASES = [
   { id: 'hunter_charm', slot: 'accessory', kind: 'earring', name: '獵人耳飾', level: 2, stats: { critDmg: 0.15 } },
   { id: 'green_pendant', slot: 'accessory', kind: 'necklace', name: '翠綠墜飾', level: 3, stats: { hp: 25, stamina: 10 } },
   { id: 'silver_ring', slot: 'accessory', kind: 'ring', name: '銀戒指', level: 3, stats: { critDmg: 0.12 } },
+  // Lv 6：礦坑、高地
+  { id: 'steel_sword', slot: 'weapon', name: '鋼刃長劍', level: 6, stats: { atk: 17 } },
+  { id: 'steel_plate', slot: 'armor', name: '鋼製胸甲', level: 6, stats: { def: 15, hp: 36 } },
+  { id: 'steel_helm', slot: 'head', name: '鋼盔', level: 6, stats: { def: 9, hp: 18 } },
+  { id: 'steel_greaves', slot: 'legs', name: '鋼片護腿', level: 6, stats: { def: 9, hp: 16 } },
+  { id: 'steel_boots', slot: 'feet', name: '鋼靴', level: 6, stats: { def: 7, hp: 12 } },
+  { id: 'steel_gauntlets', slot: 'hands', name: '鋼護手', level: 6, stats: { def: 6, atk: 4 } },
+  { id: 'steel_kite', slot: 'offhand', name: '鋼製鳶盾', level: 6, stats: { def: 10, hp: 24 } },
+  { id: 'amber_ring', slot: 'accessory', kind: 'ring', name: '琥珀戒指', level: 6, stats: { atk: 4, crit: 0.03 } },
+  { id: 'wolf_necklace', slot: 'accessory', kind: 'necklace', name: '灰鬃牙鍊', level: 6, stats: { atk: 5, critDmg: 0.12 } },
+  // Lv 10：高塔
+  { id: 'tower_sword', slot: 'weapon', name: '塔衛長劍', level: 10, stats: { atk: 25 } },
+  { id: 'tower_plate', slot: 'armor', name: '塔衛重鎧', level: 10, stats: { def: 21, hp: 56 } },
+  { id: 'tower_helm', slot: 'head', name: '塔衛頭盔', level: 10, stats: { def: 13, hp: 28 } },
+  { id: 'tower_greaves', slot: 'legs', name: '塔衛護腿', level: 10, stats: { def: 13, hp: 26 } },
+  { id: 'tower_boots', slot: 'feet', name: '塔衛戰靴', level: 10, stats: { def: 10, stamina: 14 } },
+  { id: 'tower_gauntlets', slot: 'hands', name: '塔衛護手', level: 10, stats: { def: 9, atk: 6 } },
+  { id: 'tower_shield', slot: 'offhand', name: '塔衛大盾', level: 10, stats: { def: 15, hp: 40 } },
+  { id: 'moon_earring', slot: 'accessory', kind: 'earring', name: '月光耳墜', level: 10, stats: { crit: 0.05, critDmg: 0.15 } },
 ];
 
 // 鍛造專用底材（不會從怪物身上掉落），配方在 data/recipes.js
@@ -111,7 +130,7 @@ export const AFFIXES = [
 
 // 固定詞條的特殊裝備（任務、BOSS）
 export const UNIQUE_ITEMS = {
-  starter_sword: { name: '練習用單手劍', slot: 'weapon', rarity: 'common', stats: { atk: 3 }, desc: '營地借給新手冒險者的劍。' },
+  starter_sword: { name: '練習用單手劍', slot: 'weapon', rarity: 'common', stats: { atk: 3 }, desc: '公會借給新手冒險者的劍。' },
   guide_coat: { name: '嚮導的旅行外套', slot: 'armor', rarity: 'rare', stats: { def: 9, hp: 30, stamina: 10 }, desc: '嚮導艾琳年輕時穿過的外套，口袋裡還有一張舊地圖。' },
   wind_charm: { name: '疾風護符', slot: 'accessory', kind: 'necklace', rarity: 'rare', stats: { aspd: 0.1, crit: 0.04 }, desc: '掛在身上時，揮劍好像變輕了。' },
   rustfang: { name: '鏽牙', slot: 'weapon', rarity: 'legendary', stats: { atk: 46, crit: 0.08, critDmg: 0.45, hp: 60 }, desc: '鏽牙領主葛倫多的鋸齒大刀重新鍛打而成，刀背的鏽紋怎麼磨都磨不掉。' },
@@ -182,7 +201,7 @@ function buildRandomItem(key, base, rarity, quality = 1) {
 
 /** 依怪物等級產生一件隨機詞條裝備 */
 export function rollItem(level, minRarity) {
-  const bases = BASES.filter((b) => b.level <= level + 1);
+  const bases = BASES.filter((b) => b.level <= level + 1 && b.level >= level - 6); // 高等怪不再掉新手裝備
   const base = bases[Math.floor(Math.random() * bases.length)];
   return buildRandomItem(base.id, base, pickRarity(minRarity));
 }

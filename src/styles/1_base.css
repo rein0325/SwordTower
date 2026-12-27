@@ -1,0 +1,105 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #0d1420;
+  font-family: 'Noto Sans TC', 'Microsoft JhengHei', 'PingFang TC', system-ui, sans-serif;
+  color: #f3f6fb;
+  user-select: none;
+}
+
+.app,
+.viewport,
+.overlay {
+  position: absolute;
+  inset: 0;
+}
+
+.viewport canvas {
+  display: block;
+}
+
+.overlay {
+  pointer-events: none;
+  overflow: hidden;
+}
+
+/* ---------- 世界中的文字 ---------- */
+.dmg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-weight: 900;
+  font-size: 22px;
+  white-space: nowrap;
+  text-shadow: 0 2px 0 #0008, 0 0 6px #0006;
+  will-change: transform;
+}
+.dmg-normal { color: #ffffff; }
+.dmg-weak { color: #ffb35c; font-size: 26px; }
+.dmg-crit { color: #ffe14d; font-size: 32px; }
+.dmg-player { color: #ff6b6b; font-size: 22px; }
+.dmg-heal { color: #7dffa0; }
+.dmg-miss { color: #cfe3ff; font-size: 18px; letter-spacing: 2px; }
+
+.enemy-bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 60px;
+  height: 6px;
+  background: #0009;
+  border: 1px solid #fff5;
+  border-radius: 3px;
+  overflow: hidden;
+  display: none;
+}
+.enemy-bar .fill {
+  height: 100%;
+  background: linear-gradient(#ff8a7a, #e0483a);
+}
+
+.screen-flash {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, #fffbe0 0%, #fff6c080 60%, transparent 100%);
+  opacity: 0;
+}
+.hurt-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 45%, #c0101099 100%);
+  opacity: 0;
+}
+
+.banner {
+  position: absolute;
+  left: 50%;
+  top: 26%;
+  transform: translate(-50%, -50%) scale(0.8);
+  font-size: 44px;
+  font-weight: 900;
+  letter-spacing: 6px;
+  opacity: 0;
+  transition: opacity 0.25s, transform 0.25s;
+  white-space: nowrap;
+  text-shadow: 0 3px 0 #0009, 0 0 20px #0008;
+}
+.banner.show {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
+.banner-parry { color: #ffe27a; text-shadow: 0 3px 0 #6a4b00, 0 0 24px #ffd24d; }
+.banner-warn { color: #ff8a6b; font-size: 34px; }
+.banner-boss { color: #e7f2ff; font-size: 38px; }
+.banner-zone { color: #f4f8ff; font-size: 34px; letter-spacing: 6px; text-shadow: 0 3px 0 #1c2a3a, 0 0 18px #6fb8ff; }
+.banner-victory { color: #ffe27a; font-size: 52px; }
+

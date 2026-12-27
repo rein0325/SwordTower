@@ -4,11 +4,14 @@
 /**
  * group：combat 戰鬥 / gather 採集 / craft 製作
  * how：怎麼提升（介面顯示）
- * perLevel：每級效果（介面顯示；實際計算在 systems/ProficiencySystem.js）
+ * perLevel：每級效果（介面顯示；實際計算在 systems/growth/ProficiencySystem.js）
  */
 export const PROFICIENCY = {
   sword: { name: '單手劍', group: 'combat', how: '普通攻擊命中敵人', perLevel: '普通攻擊傷害 +3%' },
   whirlwind: { name: '旋風斬', group: 'combat', how: '旋風斬命中敵人', perLevel: '傷害 +5%、冷卻 -0.3 秒；Lv 5 起多斬一刀' },
+  thrust: { name: '疾風突', group: 'combat', how: '疾風突命中敵人', perLevel: '傷害 +5%、冷卻 -0.3 秒' },
+  crescent: { name: '弧月斬', group: 'combat', how: '弧月斬命中敵人', perLevel: '傷害 +5%、冷卻 -0.35 秒' },
+  quake: { name: '崩岩擊', group: 'combat', how: '崩岩擊命中敵人', perLevel: '傷害 +5%、冷卻 -0.6 秒' },
   gathering: { name: '採集', group: 'gather', how: '在藥草叢採集', perLevel: '採集速度 +6%、額外收穫機率 +6%' },
   mining: { name: '挖礦', group: 'gather', how: '在礦脈挖礦', perLevel: '挖礦速度 +6%、額外收穫機率 +6%' },
   fishing: { name: '釣魚', group: 'gather', how: '在池塘或護城河的棧橋釣魚', perLevel: '上鉤更快、收竿時間 +0.06 秒' },
@@ -16,7 +19,7 @@ export const PROFICIENCY = {
   cooking: { name: '烹飪', group: 'craft', how: '在營火鍋烹飪料理', perLevel: '解鎖配方、料理效果時間 +6%' },
   alchemy: { name: '製藥', group: 'craft', how: '在調藥桌調製藥劑', perLevel: '解鎖配方、多做一份的機率 +6%' },
 };
-export const PROFICIENCY_ORDER = ['sword', 'whirlwind', 'gathering', 'mining', 'fishing', 'forging', 'cooking', 'alchemy'];
+export const PROFICIENCY_ORDER = ['sword', 'whirlwind', 'thrust', 'crescent', 'quake', 'gathering', 'mining', 'fishing', 'forging', 'cooking', 'alchemy'];
 export const PROFICIENCY_GROUPS = { combat: '戰鬥技能', gather: '採集技能', craft: '製作技能' };
 
 export const PROF_LEVEL = {
@@ -25,7 +28,7 @@ export const PROF_LEVEL = {
 };
 
 // 戰鬥熟練度：每次命中獲得的熟練度
-export const COMBAT_XP = { sword: 2, whirlwind: 4 };
+export const COMBAT_XP = { sword: 2, whirlwind: 4, thrust: 5, crescent: 5, quake: 6 };
 
 /**
  * 採集點種類

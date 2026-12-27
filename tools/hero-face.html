@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>主角的臉（Blender 版）</title>
+<!-- 模型由 scripts/character/blender/hero_face.py 產生。預設可拖曳旋轉；#sheet 是多角度拼圖 -->
+<style>
+  body { margin: 0; overflow: hidden; background: #59636d; font-family: "Microsoft JhengHei", sans-serif; }
+  canvas { display: block; }
+  .t { position: absolute; padding: 4px 12px; background: #15181dcc; color: #fff; border-radius: 6px; font-size: 18px; }
+</style>
+</head>
+<body>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { col, ink, LINE, eyeMaterial } from './ink-material.js';
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.shadowMap.enabled = true;
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#59636d');
+scene.add(new THREE.HemisphereLight('#e8ecff', '#8a7a80', 0.95));
+const sun = new THREE.DirectionalLight('#fff0dc', 2.7);
+sun.position.set(2.2, 4.4, 3.6);
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.normalBias = 0.004;
+Object.assign(sun.shadow.camera, { left: -0.4, right: 0.4, top: 0.4, bottom: -0.4, near: 1, far: 9 });
+scene.add(sun, sun.target);
+
+const gltf = await new GLTFLoader().loadAsync('/models/hero_face.glb?' + Date.now());
+const { eye: [ex, ey, ez], top } = gltf.scene.userData;
+sun.target.position.set(0, ey, 0); sun.position.y += ey - 0.9;
+const f = (v) => v.toFixed(4), flat = (c) => new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide });
+const M = {
+  skin: ink('#ecb797', { inkAt: 0.12, shade: '#8a4a5a', depth: 0.45, soft: true, center: `vec3(0.0, ${f(ey - 0.02)}, ${f(ez - 0.1)})`, paint: `
+    c = mix(c, c * vec3(0.88, 0.66, 0.66), smoothstep(0.72, 0.98, vData.b) * 0.28);
+    float ax = abs(vPos.x); c = mix(c, c * vec3(1.0, 0.8, 0.77), 0.35 * exp(-pow(length(vec2(ax - ${f(ex + 0.012)}, vPos.y - ${f(ey - 0.034)})) / 0.017, 2.0)) * step(0.0, vPos.z - ${f(ez - 0.03)}));
+    float sc = abs(vPos.x + ${f(ex + 0.014)} - (vPos.y - ${f(ey - 0.033)}) * 0.42), sy = (vPos.y - ${f(ey - 0.036)}) / 0.014;
+    if (vPos.z > ${f(ez - 0.03)} && abs(sy) < 1.0) c = mix(c, vec3(0.62, 0.2, 0.17), 1.0 - aa(0.001 * (1.0 - sy * sy), sc));` }),
+  shirt: ink('#1f4a78', { inkAt: 0.1, side: THREE.DoubleSide, paint: `float e = (vData.b - 0.5) * 0.06; if (e < 0.0) discard; c = mix(${col('#d99a2b')}, c, aa(0.0085, e)); inkAdd = max(1.0 - aa(0.0009, e), 1.0 - aa(0.0005, abs(e - 0.0085)));` }),
+  hair: ink('#54301f', { inkAt: 0.3, depth: 0.8, shade: '#3a2450', paint: `
+    c *= mix(0.78, 1.12, smoothstep(0.0, 0.9, vData.b));
+    float band = vPos.y - ${f(ey + (top - ey) * 0.74)} + 0.008 * sin(atan(vPos.x, vPos.z - ${f(ez - 0.07)}) * 21.0);
+    c = mix(c, ${col('#b0714a')}, (1.0 - aa(0.006, abs(band))) * aa(0.55, vData.r) * 0.9);` }),
+  ink: flat('#1a1014'), line: flat('#7d4638'), brow: flat('#331c14'), eyes: eyeMaterial('#3f86c4'),
+};
+M.skin.emissive.set('#3a1c18'); // 陰影裡透一點血色，才不會髒
+for (const o of [...gltf.scene.children]) {
+  const g = o.geometry;
+  if (o.name === 'eyes') g.attributes.uv.array.forEach((v, i, a) => { a[i] = 0.5 + v * 0.5; });
+  g.setAttribute('aData', g.attributes.color); g.deleteAttribute('color');
+  o.material = M[o.name];
+  if (['skin', 'hair', 'shirt'].includes(o.name)) { o.castShadow = true; o.receiveShadow = o.name !== 'hair'; if (o.name !== 'shirt') gltf.scene.add(new THREE.Mesh(g, LINE)); }
+}
+scene.add(gltf.scene);
+
+const cam = new THREE.PerspectiveCamera(20, 1, 0.05, 60), rad = THREE.MathUtils.degToRad, cy = ey - 0.025, cz = ez - 0.08;
+const look = (a, d, up = 0) => { cam.position.set(Math.sin(rad(a)) * d, cy + up, cz + Math.cos(rad(a)) * d); cam.lookAt(0, cy, cz); };
+if (location.hash === '#sheet') {
+  const W = 1500, H = 1200; renderer.setSize(W, H); renderer.setScissorTest(true);
+  for (const [x, y, w, h, t, aim] of [
+    [0, 0, 850, 800, '正面', () => look(0, 1.12)], [850, 0, 650, 800, '斜側', () => look(38, 1.12, 0.03)],
+    [0, 800, 500, 400, '側面', () => look(-88, 1.3)], [500, 800, 500, 400, '背面', () => look(180, 1.4, 0.08)], [1000, 800, 500, 400, '仰角', () => look(-24, 1.25, -0.3)],
+  ]) {
+    cam.aspect = w / h; cam.updateProjectionMatrix(); aim();
+    renderer.setViewport(x, H - y - h, w, h); renderer.setScissor(x, H - y - h, w, h); renderer.render(scene, cam);
+    const d = document.createElement('div'); d.className = 't'; d.textContent = t; d.style.left = x + 10 + 'px'; d.style.top = y + 10 + 'px'; document.body.append(d);
+  }
+} else {
+  const ctl = new OrbitControls(cam, renderer.domElement); look(20, 1.4); ctl.target.set(0, cy, cz);
+  const fit = () => { renderer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); };
+  addEventListener('resize', fit); fit();
+  renderer.setAnimationLoop(() => { ctl.update(); renderer.render(scene, cam); });
+}
+</script>
+</body>
+</html>

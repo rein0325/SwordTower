@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>音樂試聽 — PROJECT: TOWER</title>
+<!-- 開發用試聽頁：直接用遊戲的 src/game/fx/music.js，聽到的就是遊戲裡的聲音。開法：npm run dev → /tools/music-test.html -->
+<style>
+  :root { --ink: #1f2a37; --sub: #5b6878; --line: #d9e0e8; --blue: #1f6fd1; --bg: #eef2f6; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px 20px 110px; background: var(--bg); color: var(--ink); font: 16px/1.6 "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; }
+  h1 { margin: 0; font-size: 26px; }
+  h2 { margin: 32px 0 10px; font-size: 19px; }
+  p { margin: 4px 0 0; color: var(--sub); }
+  button, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 6px 14px; }
+  button:hover { border-color: var(--blue); }
+  :focus-visible { outline: 3px solid #8fbdf2; outline-offset: 1px; }
+  .song { background: #fff; border: 1px solid var(--line); border-radius: 8px; margin-top: 10px; padding: 14px 16px; }
+  .song.on { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); }
+  .head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .play { flex: none; width: 92px; padding: 9px 0; font-weight: 700; background: var(--blue); border-color: var(--blue); color: #fff; }
+  .song.on .play { background: #fff; color: var(--blue); }
+  .title { flex: 1 1 220px; min-width: 0; }
+  .title b { font-size: 18px; }
+  .title span { display: block; color: var(--sub); font-size: 14px; }
+  .vote { display: flex; gap: 6px; }
+  .vote button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .more { display: none; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .song.open .more { display: block; }
+  .hot { margin-top: 12px; color: var(--ink); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 24px; }
+  label { display: block; font-size: 14px; color: var(--sub); }
+  label output { float: right; color: var(--ink); font-variant-numeric: tabular-nums; }
+  input[type="range"] { width: 100%; accent-color: var(--blue); }
+  select, textarea { width: 100%; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; background: #fff; }
+  textarea { display: block; margin-top: 4px; min-height: 38px; height: 38px; resize: vertical; color: var(--ink); }
+  .note { margin-top: 12px; }
+  .amb { display: flex; flex-wrap: wrap; gap: 8px; }
+  .amb button[aria-pressed="true"] { background: var(--blue); border-color: var(--blue); color: #fff; }
+  footer { position: fixed; inset: auto 0 0; background: #fff; border-top: 1px solid var(--line); padding: 10px 20px; }
+  footer > div { max-width: 860px; margin: 0 auto; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  #now { flex: 1 1 160px; font-weight: 700; }
+  #meter { width: 120px; height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; }
+  #meter i { display: block; height: 100%; width: 100%; background: var(--blue); transform: scaleX(0); transform-origin: left; }
+  footer label { width: 130px; }
+  .primary { background: var(--ink); border-color: var(--ink); color: #fff; }
+</style>
+</head>
+<body>
+<main>
+  <h1>音樂試聽</h1>
+  <p>第二版：全部重寫，換成吉他、弦樂、長笛、號角與戰鼓，每首有固定的主旋律。按「下一段」可以直接聽後面的段落。聽完選「喜歡」或「要改」，最後按「複製意見」貼給我。音量 1 倍就是遊戲現在的大小。</p>
+  <h2>音樂</h2>
+  <div id="songs"></div>
+  <h2>環境音</h2>
+  <p>會和音樂疊在一起播，想單獨聽就先停掉音樂。</p>
+  <div class="amb" id="amb" style="margin-top: 10px"></div>
+  <label class="note">環境音的意見<textarea id="ambNote" placeholder="例：鳥叫太吵"></textarea></label>
+</main>
+<footer><div>
+  <span id="now">還沒播放</span>
+  <span id="meter" title="目前音量"><i></i></span>
+  <label title="1 倍＝遊戲現在的音量">音量<output id="volOut"></output><input type="range" id="vol" min="0" max="3" step="0.1" /></label>
+  <button id="stop">全部停止</button>
+  <button id="copy" class="primary">複製意見</button>
+</div></footer>
+
+<script type="module">
+import { Sfx } from '/src/game/fx/audio.js';
+import { Music } from '/src/game/fx/music.js';
+import { SONGS as SCORE } from '/src/data/music.js';
+
+const SONGS = [
+  ['title', '標題畫面', '加快一倍，戰鼓＋號角主題，接弦樂大合奏'],
+  ['town_start', '起始之鎮', '三拍子民謠：吉他、長笛，後段加入提琴與豎琴'],
+  ['town_mine', '礦工小鎮', '酒館風：刷弦吉他、提琴、踏步手鼓'],
+  ['town_tower', '塔下小鎮', '莊重的宮廷風：大提琴、號角、豎琴，帶一點壓迫感'],
+  ['field', '野外', '以木吉他為主，柔和的弦樂與長笛'],
+  ['highland', '高地', '低音弦樂急促頓弓、遠方號角、戰鼓，比野外緊張'],
+  ['night', '夜晚', '只有弦樂、大提琴、長笛，沒有任何叮咚聲'],
+  ['cave', '礦坑隧道', '低沉弦樂與遠處的人聲，沒有叮咚聲'],
+  ['labyrinth', '迷宮高塔（新）', '塔裡一到三樓：腳步般的低音、號角、合唱'],
+  ['battle', '戰鬥', '更快，銅管主旋律、刷弦、戰鼓與小鼓'],
+  ['boss_guard', 'BOSS：苔岩守衛', '沉重的岩石巨人：低音銅管、大戰鼓、合唱'],
+  ['boss_lord', 'BOSS：鏽牙領主', '王座決戰：最快最滿，合唱＋弦樂＋銅管'],
+];
+// 和 SoundscapeSystem.pickAmbience() 相同的數值
+const AMBS = [
+  ['野外白天', { wind: 0.07, leaves: 0.02, birds: 1 }],
+  ['森林白天', { wind: 0.07, leaves: 0.05, birds: 1 }],
+  ['城鎮白天', { wind: 0.07, leaves: 0.02, birds: 0.4 }],
+  ['高地', { wind: 0.16, leaves: 0.02, birds: 1 }],
+  ['野外夜晚', { wind: 0.07, leaves: 0.02, crickets: 1 }],
+  ['洞窟', { cave: 0.5 }],
+];
+const SLIDERS = [
+  ['speed', '快慢（%）', 60, 150, 5, 100],
+  ['shift', '音高（半音）', -7, 7, 1, 0],
+  ['tune', '主旋律（%）', 0, 200, 10, 100],
+  ['chord', '伴奏（%）', 0, 200, 10, 100],
+  ['low', '低音（%）', 0, 200, 10, 100],
+  ['drum', '鼓（%）', 0, 200, 10, 100],
+];
+
+const KEY = 'tower-music-test-v2'; // 每次大改換一個版本，舊意見才不會混進來
+let saved = {};
+try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* 沒有紀錄就用空的 */ }
+const save = () => localStorage.setItem(KEY, JSON.stringify(saved));
+const rec = (id) => (saved[id] ??= {});
+
+const sfx = new Sfx();
+const music = new Music(sfx);
+const $ = (s, el = document) => el.querySelector(s);
+let playing = null;
+let ambOn = null;
+let analyser = null;
+
+const value = (id, k) => saved[id]?.set?.[k] ?? SLIDERS.find((x) => x[0] === k)[5];
+/** 把這首的滑桿值套到播放器 */
+function applyTuning() {
+  if (!playing) return;
+  music.speed = value(playing, 'speed') / 100;
+  music.shift = value(playing, 'shift');
+  for (const k of ['tune', 'chord', 'low', 'drum']) music.mix[k] = value(playing, k) / 100;
+  music.hot = Boolean($(`[data-id="${playing}"] .hot input`)?.checked);
+}
+
+function play(id) {
+  sfx.ensure();
+  playing = playing === id ? null : id;
+  music.resume = {}; // 試聽一律從頭
+  applyTuning();
+  music.play(playing);
+  refresh();
+}
+
+function refresh() {
+  for (const el of document.querySelectorAll('.song')) {
+    const on = el.dataset.id === playing;
+    el.classList.toggle('on', on);
+    $('.play', el).textContent = on ? '■ 停止' : '▶ 播放';
+    for (const b of el.querySelectorAll('.vote button')) b.setAttribute('aria-pressed', saved[el.dataset.id]?.vote === b.dataset.v);
+  }
+  for (const b of document.querySelectorAll('#amb button')) b.setAttribute('aria-pressed', b.textContent === ambOn);
+  const song = SONGS.find(([id]) => id === playing)?.[1];
+  $('#now').textContent = [song, ambOn && `環境音：${ambOn}`].filter(Boolean).join('＋') || '沒有播放';
+}
+
+for (const [id, name, where] of SONGS) {
+  const el = document.createElement('section');
+  el.className = 'song';
+  el.dataset.id = id;
+  el.innerHTML = `
+    <div class="head">
+      <button class="play" aria-label="播放或停止 ${name}"></button>
+      <div class="title"><b>${name}</b><span>${where}</span></div>
+      <div class="vote"><button data-v="喜歡">喜歡</button><button data-v="要改">要改</button></div>
+      <button class="next">下一段</button>
+      <button class="tune">自己調</button>
+    </div>
+    <div class="more">
+      <div class="grid">
+        ${SLIDERS.map(([k, n, a, b, s]) => `<label>${n}<output></output><input type="range" data-k="${k}" min="${a}" max="${b}" step="${s}" /></label>`).join('')}
+      </div>
+      ${Object.values(SCORE[id].bands).flat().some((p) => p.hot) ? '<label class="hot"><input type="checkbox" /> 聽狂暴階段（血量低時更快、樂器更多）</label>' : ''}
+      <button class="reset" style="margin-top: 12px">還原成原本的</button>
+    </div>
+    <label class="note">意見<textarea placeholder="例：太慢、太悲傷、想要更熱血"></textarea></label>`;
+  const sync = () => {
+    for (const i of el.querySelectorAll('[data-k]')) {
+      i.value = value(id, i.dataset.k);
+      i.parentElement.querySelector('output').textContent = i.value;
+    }
+  };
+  sync();
+  for (const i of el.querySelectorAll('[data-k]')) {
+    i.oninput = () => {
+      const [k, , , , , base] = SLIDERS.find((x) => x[0] === i.dataset.k);
+      const set = (rec(id).set ??= {});
+      if (Number(i.value) === base) delete set[k];
+      else set[k] = Number(i.value);
+      save();
+      sync();
+      applyTuning();
+    };
+  }
+  if ($('.hot', el)) $('.hot input', el).onchange = applyTuning;
+  $('.next', el).onclick = () => { if (playing === id) music.skip(); else play(id); };
+  $('.play', el).onclick = () => play(id);
+  $('.tune', el).onclick = () => el.classList.toggle('open');
+  $('.reset', el).onclick = () => { delete rec(id).set; save(); sync(); applyTuning(); };
+  for (const b of el.querySelectorAll('.vote button')) b.onclick = () => { rec(id).vote = rec(id).vote === b.dataset.v ? '' : b.dataset.v; save(); refresh(); };
+  const note = $('textarea', el);
+  note.value = saved[id]?.note || '';
+  note.oninput = () => { rec(id).note = note.value; save(); };
+  $('#songs').append(el);
+}
+for (const [name, levels] of AMBS) {
+  const b = document.createElement('button');
+  b.textContent = name;
+  b.onclick = () => { sfx.ensure(); ambOn = ambOn === name ? null : name; music.ambience(ambOn ? levels : {}); refresh(); };
+  $('#amb').append(b);
+}
+$('#ambNote').value = saved.amb?.note || '';
+$('#ambNote').oninput = (e) => { rec('amb').note = e.target.value; save(); };
+// 1 倍 = 遊戲預設（音樂 0.7、環境音 0.8）
+function setVol(x) {
+  $('#vol').value = x;
+  $('#volOut').textContent = `${x} 倍`;
+  music.setVolumes(0.7 * x, 0.8 * x);
+}
+$('#vol').oninput = (e) => { rec('vol').x = Number(e.target.value); save(); setVol(saved.vol.x); };
+setVol(saved.vol?.x ?? 1);
+$('#stop').onclick = () => { if (playing) play(playing); ambOn = null; music.ambience({}); refresh(); };
+
+function report() {
+  const lines = ['音樂試聽意見：'];
+  for (const [id, name] of SONGS) {
+    const r = saved[id] || {};
+    const set = Object.entries(r.set || {}).map(([k, v]) => `${SLIDERS.find((x) => x[0] === k)[1]} ${v}`);
+    lines.push(`- ${name}：${[r.vote || '沒選', r.note, set.length && `調整（${set.join('、')}）`].filter(Boolean).join('；')}`);
+  }
+  lines.push(`- 音量：遊戲現在的 ${$('#vol').value} 倍`);
+  if (saved.amb?.note) lines.push(`- 環境音：${saved.amb.note}`);
+  return lines.join('\n');
+}
+$('#copy').onclick = async () => {
+  const text = report();
+  let ok = true;
+  try { await navigator.clipboard.writeText(text); } catch {
+    const t = document.createElement('textarea');
+    t.value = text;
+    document.body.append(t);
+    t.select();
+    ok = document.execCommand('copy');
+    t.remove();
+  }
+  $('#copy').textContent = ok ? '已複製' : '複製失敗';
+  setTimeout(() => { $('#copy').textContent = '複製意見'; }, 1800);
+};
+
+const buf = new Float32Array(1024);
+function level() {
+  if (!analyser) return 0;
+  analyser.getFloatTimeDomainData(buf);
+  return Math.sqrt(buf.reduce((s, x) => s + x * x, 0) / buf.length);
+}
+setInterval(() => {
+  music.update();
+  if (music.out && !analyser) {
+    analyser = sfx.ctx.createAnalyser();
+    music.out.connect(analyser);
+    music.ambOut.connect(analyser);
+  }
+  $('#meter i').style.transform = `scaleX(${Math.min(1, level() * 4)})`;
+}, 50);
+window.__music = { music, sfx, level, report, play };
+refresh();
+</script>
+</body>
+</html>

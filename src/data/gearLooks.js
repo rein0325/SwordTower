@@ -21,5 +21,36 @@ export const ACCESSORY_LOOKS = {
 };
 const DEFAULT_ACCESSORY = { type: 'ring', metal: '#c9a24a', gem: null };
 
+/** 頭、褲子、鞋子、手套、副手：type 決定造型，color 主色，trim 鑲邊／毛邊色（模型在 entities/gearPartModels.js） */
+export const PART_LOOKS = {
+  // 頭：cap 皮帽、helm 金屬盔
+  leather_cap: { type: 'cap', color: '#94603c', trim: '#e0cba0' },
+  iron_helm: { type: 'helm', color: '#a3afbd', trim: '#5c6472' },
+  copper_helm: { type: 'helm', color: '#d08a5a', trim: '#7a4a2c' },
+  // 褲子：cloth 布褲、mail 鎖甲、plate 甲片
+  cloth_pants: { type: 'cloth', color: '#5d7391', trim: '#c9b48c' },
+  chain_greaves: { type: 'mail', color: '#a9b2bd', trim: '#6b4429' },
+  copper_greaves: { type: 'plate', color: '#d08a5a', trim: '#7a4a2c' },
+  // 鞋子：leather 皮靴、plate 鐵靴、fur 毛邊
+  leather_boots: { type: 'leather', color: '#94603c', trim: '#c79a68' },
+  iron_boots: { type: 'plate', color: '#a3afbd', trim: '#5c6472', sole: '#3c424e' },
+  pelt_boots: { type: 'fur', color: '#6f5a48', trim: '#c9bfb2' },
+  // 手套：同鞋子
+  leather_gloves: { type: 'leather', color: '#94603c', trim: '#c79a68' },
+  iron_gauntlets: { type: 'plate', color: '#a3afbd', trim: '#5c6472' },
+  pelt_gloves: { type: 'fur', color: '#6f5a48', trim: '#c9bfb2' },
+  // 副手：round 圓盾、kite 鳶盾
+  wood_buckler: { type: 'round', color: '#b07a48', trim: '#7d8794' },
+  iron_kite: { type: 'kite', color: '#4a6f9c', trim: '#a3afbd' },
+};
+const DEFAULT_PARTS = {
+  head: PART_LOOKS.leather_cap,
+  legs: PART_LOOKS.cloth_pants,
+  feet: PART_LOOKS.leather_boots,
+  hands: PART_LOOKS.leather_gloves,
+  offhand: PART_LOOKS.wood_buckler,
+};
+
+export const partLookOf = (item) => PART_LOOKS[item.key] || DEFAULT_PARTS[item.slot];
 export const armorLookOf = (item) => ARMOR_LOOKS[item.key] || DEFAULT_ARMOR;
 export const accessoryLookOf = (item) => ACCESSORY_LOOKS[item.key] || DEFAULT_ACCESSORY;

@@ -1,5 +1,6 @@
 import { RARITY, rarityClass, slotLabel } from '../data/items.js';
 import { CURRENCY } from '../data/economy.js';
+import { inkOn } from './inkColor.js';
 
 const TABS = [
   ['maps', '地圖情報'],
@@ -53,7 +54,7 @@ export default function ShopPanel({ shop, game }) {
               {shop.materials.map((m) => (
                 <div key={m.id} className="shop-row">
                   <div>
-                    <b style={{ color: m.color }}>{m.name}</b> ×{m.n}
+                    <b style={{ color: inkOn(m.color) }}>{m.name}</b> ×{m.n}
                     <div className="attr-desc">
                       每個 {m.price} {CURRENCY}
                     </div>
@@ -77,7 +78,7 @@ export default function ShopPanel({ shop, game }) {
               {shop.items.map(({ item, price, locked }) => (
                 <div key={item.uid} className="shop-row">
                   <div>
-                    <b className={rarityClass(item.rarity)} style={{ color: RARITY[item.rarity].color }}>
+                    <b className={rarityClass(item.rarity)} style={{ color: inkOn(RARITY[item.rarity].color) }}>
                       {item.name}
                     </b>
                     <div className="attr-desc">

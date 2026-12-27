@@ -1,11 +1,21 @@
 import * as THREE from 'three';
 import { RARITY } from '../../data/items.js';
 import { weaponLookOf } from '../../data/weaponLooks.js';
-import { armorLookOf, accessoryLookOf } from '../../data/gearLooks.js';
+import { armorLookOf, accessoryLookOf, partLookOf } from '../../data/gearLooks.js';
 import { buildWeapon } from '../entities/weaponModel.js';
 import { buildArmor, buildAccessory, disposeModel } from '../entities/gearModels.js';
+import { buildGearPart } from '../entities/gearPartModels.js';
 
 const SIZE = 128;
+
+/** 頭、褲子、鞋子、手套、副手拍照時的角度 [x, y, z] */
+const PART_POSE = {
+  head: [0.18, -0.5, 0],
+  legs: [0.05, -0.3, 0],
+  feet: [0.22, -0.4, 0],
+  hands: [0.1, -0.3, 0.2],
+  offhand: [0.05, -0.4, 0],
+};
 
 /**
  * 裝備縮圖：用一個小的離屏渲染器把裝備模型拍成圖片（data URL），依外觀快取。
@@ -40,8 +50,6 @@ export class ItemIcons {
 
   get(item) {
     if (!item) return null;
-    // 頭、褲子、鞋子、手套還沒有 3D 外觀（之後補），先用文字圖示
-    if (!['weapon', 'armor', 'accessory'].includes(item.slot)) return null;
     const k = this.key(item);
     if (!this.cache.has(k)) this.cache.set(k, this.render(item));
     return this.cache.get(k);
@@ -57,6 +65,11 @@ export class ItemIcons {
     if (item.slot === 'armor') {
       const g = buildArmor(armorLookOf(item));
       g.rotation.set(0.15, -0.35, 0);
+      return g;
+    }
+    if (PART_POSE[item.slot]) {
+      const g = buildGearPart(item.slot, partLookOf(item));
+      g.rotation.set(...PART_POSE[item.slot]);
       return g;
     }
     const g = buildAccessory(accessoryLookOf(item), gem);

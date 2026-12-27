@@ -1,4 +1,5 @@
 import { STATS, formatStat } from '../data/items.js';
+import { inkOn } from './inkColor.js';
 
 /** 製作介面（鍛造台、營火鍋、調藥桌）。資料來自 CraftingSystem.snapshot()。 */
 export default function CraftPanel({ craft, game }) {
@@ -21,7 +22,7 @@ export default function CraftPanel({ craft, game }) {
           </button>
         </div>
         {craft.result && (
-          <div className={`craft-result ${craft.result.rainbow ? 'rainbow-text rainbow-border' : ''}`} style={{ color: craft.result.color, borderColor: craft.result.color }}>
+          <div className={`craft-result ${craft.result.rainbow ? 'rainbow-text rainbow-border' : ''}`} style={{ color: inkOn(craft.result.color), borderColor: craft.result.color }}>
             {craft.result.text}
           </div>
         )}
@@ -30,7 +31,7 @@ export default function CraftPanel({ craft, game }) {
             {craft.recipes.map((r) => (
               <div key={r.id} className={`recipe ${r.locked ? 'locked' : ''}`}>
                 <div className="recipe-main">
-                  <div className="recipe-name" style={{ color: r.out.color }}>
+                  <div className="recipe-name" style={{ color: inkOn(r.out.color) }}>
                     {r.out.name}
                     {r.locked && <span className="recipe-lock">需要 {sk.name} Lv {r.level}</span>}
                   </div>
@@ -44,7 +45,7 @@ export default function CraftPanel({ craft, game }) {
                   <div className="recipe-inputs">
                     {r.inputs.map((i) => (
                       <span key={i.id} className={`recipe-input ${i.have >= i.need ? 'ok' : 'lack'}`}>
-                        <span style={{ color: i.color }}>{i.name}</span> {i.have}/{i.need}
+                        <span style={{ color: inkOn(i.color) }}>{i.name}</span> {i.have}/{i.need}
                       </span>
                     ))}
                   </div>

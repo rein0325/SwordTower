@@ -245,6 +245,8 @@ body,
 }
 
 kbd {
+  white-space: nowrap;
+  flex-shrink: 0;
   display: inline-block;
   min-width: 22px;
   padding: 2px 7px;
@@ -1094,10 +1096,10 @@ kbd {
    對話框、物品／屬性懸浮視窗都套用這一段；文字改深色。
    ===================================================================== */
 :root {
-  --ui-glass: rgba(255, 255, 255, 0.72);
-  --ui-glass-strong: rgba(255, 255, 255, 0.82);
+  --ui-glass: rgba(246, 249, 253, 0.92);
+  --ui-glass-strong: rgba(250, 252, 255, 0.97);
   --ui-ink: #1d2a3b;
-  --ui-sub: #5a6a80;
+  --ui-sub: #4d5c71;
   --ui-line: rgba(29, 42, 59, 0.14);
   --ui-tint: rgba(29, 42, 59, 0.05);
   --ui-tint-hover: rgba(47, 134, 214, 0.12);
@@ -1116,10 +1118,14 @@ kbd {
 }
 .item-tooltip .item-card, .attr-tooltip { background: var(--ui-glass-strong) !important; }
 .menu-panel::before { background: linear-gradient(90deg, var(--ui-accent), #8fd3ff 45%, #ffd76a); }
-/* 亮色的稀有度字（白、黃、綠）加一圈深色描邊，在白底上看得清楚 */
-.menu-panel [style*='color'], .item-tooltip [style*='color'], .dialog-box [style*='color'] {
-  text-shadow: -1px -1px 0 #1d2a3b, 1px -1px 0 #1d2a3b, -1px 1px 0 #1d2a3b, 1px 1px 0 #1d2a3b;
+/* 稀有度、材料的名字：在 JSX 用 ui/inkColor.js › inkOn() 把原色壓暗，不要用描邊（小字會糊成一團）。
+   神話的彩虹字是動畫，另外用一組較深的顏色 */
+@keyframes rainbowInk {
+  0% { color: #c62828; } 16% { color: #a85400; } 33% { color: #7a6500; } 50% { color: #1f7a34; }
+  66% { color: #1268a8; } 83% { color: #7a3fd0; } 100% { color: #c62828; }
 }
+.menu-panel .rainbow-text, .item-tooltip .rainbow-text { animation: rainbowInk 2.4s linear infinite; }
+.menu-panel .rainbow-text.rainbow-border { animation: rainbowInk 2.4s linear infinite, rainbowBorder 2.4s linear infinite; }
 .menu-panel .menu-title, .menu-panel h2, .menu-panel h3 { color: var(--ui-ink); }
 .menu-panel .cs-panel { background: linear-gradient(180deg, rgba(47, 134, 214, 0.08), transparent 60%); border-right: 1px solid var(--ui-line); }
 .menu-panel .menu-nav { border-left: none; border-right: 1px solid var(--ui-line); background: rgba(255, 255, 255, 0.25); }
@@ -1147,23 +1153,46 @@ kbd {
 .menu-panel .muted, .menu-panel .worldmap-hint, .menu-panel .item-compare-note, .menu-panel .attr-desc,
 .menu-panel .tab-body h3 .sub, .menu-panel .quest-status, .menu-panel .quest-desc, .menu-panel .item-desc, .menu-panel .item-look,
 .menu-panel .stat-line span, .menu-panel .stele-now, .dialog-box .dq-line { color: var(--ui-sub); }
-.menu-panel .item-stat.missing { color: #9aa6b6; }
-.menu-panel .item-stat em.up { color: #1e9e4a; }
+.menu-panel .skill-meta, .menu-panel .salvage-note, .menu-panel .recipe-desc, .menu-panel .craft-skill .sub,
+.menu-panel .stele-checks, .menu-panel .stele-state, .item-tooltip .item-meta, .item-tooltip .item-look, .item-tooltip .item-desc { color: var(--ui-sub); }
+.menu-panel .skill-row, .menu-panel .consumable, .menu-panel .recipe, .menu-panel .recipe-input, .menu-panel .craft-result { background: var(--ui-tint); }
+.menu-panel .skill-lv, .menu-panel .craft-skill, .menu-panel .stele-row.clear .stele-state, .menu-panel .cs-acc-limits .full { color: #8f5c0e; }
+.menu-panel .stele-checks li.done { color: #1a7a3a; }
+.menu-panel .stele-row.open .stele-state, .menu-panel .compare-label { color: #1f6fb8; }
+.menu-panel .recipe-input.lack, .menu-panel .recipe-lock { color: #c0392b; }
+.menu-panel .recipe.locked { opacity: 0.7; }
+.menu-panel .menu-tab { color: var(--ui-sub); }
+.menu-panel .menu-tab.active { background: rgba(47, 134, 214, 0.18); color: var(--ui-ink); }
+.menu-panel .item-stat.missing { color: #7b8798; }
+.menu-panel .item-stat em.up { color: #1a7a3a; }
 .menu-panel .item-stat em.down { color: #c0392b; }
 .menu-panel .stat-line { border-bottom-color: var(--ui-line); }
 .menu-panel .cs-stats { border-top-color: var(--ui-line); }
 .menu-panel .cs-ghost { color: rgba(29, 42, 59, 0.3); }
-.menu-panel .cs-who span, .menu-panel .cs-col, .menu-panel .cs-col small, .menu-panel .points.has, .menu-panel .quest-obj, .menu-panel .shop-npc { color: #b7791f; }
+.menu-panel .cs-who span, .menu-panel .cs-col, .menu-panel .cs-col small, .menu-panel .points.has, .menu-panel .quest-obj, .menu-panel .shop-npc { color: #8f5c0e; }
 .menu-panel .xp-track { background: rgba(29, 42, 59, 0.1); }
 .menu-panel .cs-figure { filter: drop-shadow(0 0 6px rgba(47, 134, 214, 0.35)); }
 .menu-panel .detail { border-left-color: var(--ui-line); }
 .menu-panel .settings-page .set-row { border-bottom-color: var(--ui-line); }
-.dialog-box .dialog-name { color: #2e8b57; }
-.dialog-box .dialog-opt.hl { color: #b7791f; border-color: rgba(183, 121, 31, 0.5); }
+.dialog-box .dialog-name { color: #1a7a3a; }
+.dialog-box .dialog-opt.hl { color: #8f5c0e; border-color: rgba(183, 121, 31, 0.5); }
 
 /* Tab 選單：打開時只有角色＋分頁列表，點了分頁內容才從右邊展開 */
 .menu-panel.menu-v2 { width: auto; max-width: 97vw; }
-.menu-panel.menu-v2.has-content { width: min(1320px, 97vw); }
+.menu-panel.menu-v2.has-content { width: min(1440px, 97vw); }
+.menu-v2 .bag-grid { grid-template-columns: repeat(6, 1fr); }
+.menu-v2 .bag-layout > section { min-width: 0; }
+.menu-v2 .tab-body h3 { flex-wrap: wrap; }
+.menu-v2 .quick-tag { white-space: nowrap; }
+/* 視窗窄時左右擺不下：詳細資料改放下面並黏在底部，背包往下捲也看得到 */
+@media (max-width: 1250px) {
+  .menu-v2 .cs-panel { width: 360px; }
+  .menu-v2 .bag-layout { grid-template-columns: minmax(0, 1fr); padding-bottom: 0; }
+  .menu-v2 .bag-layout > .detail {
+    position: sticky; bottom: 0; max-height: 46vh; overflow-y: auto; align-self: end;
+    padding: 12px 0; border-left: none; border-top: 1px solid var(--ui-line); background: #f3f6fb;
+  }
+}
 .menu-panel.menu-v2 .menu-content { animation: menuSlide 0.18s ease-out; }
 @keyframes menuSlide {
   from { opacity: 0; transform: translateX(-16px); }
@@ -1206,3 +1235,15 @@ kbd {
   backdrop-filter: blur(6px);
 }
 .interact-prompt { border-color: rgba(255, 255, 255, 0.8); }
+
+/* 任務追蹤：白底深字（原本淺灰字疊在半透明白底上看不見），往下移避開小地圖的地區名稱 */
+.quest-tracker { top: 218px; }
+.qt-item { background: linear-gradient(100deg, rgba(246, 249, 253, 0.9) 80%, rgba(246, 249, 253, 0.5)); }
+.qt-name { color: var(--ui-ink); text-shadow: none; }
+.qt-obj { color: var(--ui-sub); font-weight: 600; }
+.qt-item.ready .qt-obj { color: #1a7a3a; }
+/* 通知文字是各種亮色（稀有度），用深色底、不加描邊，小字才清楚 */
+.toast { background: linear-gradient(100deg, rgba(18, 32, 58, 0.82), rgba(26, 47, 85, 0.72)); text-shadow: 0 1px 2px #000a; }
+@media (max-width: 760px) {
+  .quest-tracker { top: 172px; }
+}

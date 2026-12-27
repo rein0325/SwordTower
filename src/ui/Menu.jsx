@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { RARITY, SLOT_NAMES, STATS, STAT_ORDER, ARMOR_SLOTS, ACC_SLOTS, ACC_KINDS, accKind, slotLabel, formatStat, rarityClass } from '../data/items.js';
 import { CURRENCY } from '../data/economy.js';
+import { inkOn } from './inkColor.js';
 import { WorldMapCanvas } from './WorldMap.jsx';
 import { weaponLookOf, describeWeaponLook } from '../data/weaponLooks.js';
 import { BAG_SIZE } from '../data/progression.js';
@@ -22,7 +23,7 @@ const TABS = [
 ];
 
 function ItemName({ item }) {
-  return <span className={rarityClass(item.rarity)} style={{ color: RARITY[item.rarity].color }}>{item.name}</span>;
+  return <span className={rarityClass(item.rarity)} style={{ color: inkOn(RARITY[item.rarity].color) }}>{item.name}</span>;
 }
 
 function ItemStats({ item, compare }) {
@@ -392,7 +393,7 @@ function BagPage({ hud, game, sel, setSel, hoverProps }) {
     <div className="tab-body bag-layout">
       <section>
         <h3>
-          背包
+          持有裝備
           <span className="sub">
             {m.inventory.length} / {BAG_SIZE}　滑鼠移上看屬性，點一下與目前裝備比較
           </span>
@@ -404,7 +405,7 @@ function BagPage({ hud, game, sel, setSel, hoverProps }) {
         <div className="consumable-list">
           <div className="consumable">
             <div>
-              <span style={{ color: '#ff6a7a', fontWeight: 700 }}>回復藥水</span> {hud.potions}/{hud.potionsMax}
+              <span style={{ color: inkOn('#ff6a7a'), fontWeight: 700 }}>回復藥水</span> {hud.potions}/{hud.potionsMax}
               {!m.consumables.some((c) => c.quick) && <span className="quick-tag">快捷欄 Q</span>}
               <div className="attr-desc">找城鎮的藥師休息可以補滿</div>
             </div>
@@ -419,7 +420,7 @@ function BagPage({ hud, game, sel, setSel, hoverProps }) {
           {m.consumables.map((c) => (
             <div key={c.id} className="consumable">
               <div>
-                <span style={{ color: c.color, fontWeight: 700 }}>{c.name}</span> ×{c.n}
+                <span style={{ color: inkOn(c.color), fontWeight: 700 }}>{c.name}</span> ×{c.n}
                 {c.quick && <span className="quick-tag">快捷欄 Q</span>}
                 <div className="attr-desc">{c.desc}</div>
               </div>
@@ -441,7 +442,7 @@ function BagPage({ hud, game, sel, setSel, hoverProps }) {
           {m.materials.length === 0 && <span className="muted">還沒有材料</span>}
           {m.materials.map((mt) => (
             <div key={mt.id} className="material" title={mt.desc}>
-              <span style={{ color: mt.color }}>{mt.name}</span> ×{mt.n}
+              <span style={{ color: inkOn(mt.color) }}>{mt.name}</span> ×{mt.n}
             </div>
           ))}
         </div>
@@ -598,7 +599,7 @@ function QuestTab({ hud }) {
             <div className="quest-desc">{q.desc}</div>
             <div className="quest-obj">
               {q.status === 'available'
-                ? `到營地找 ${q.giverName} 接取`
+                ? `到起始之鎮找 ${q.giverName} 接取`
                 : q.status === 'ready'
                   ? `回報給 ${q.giverName}`
                   : q.status === 'completed'

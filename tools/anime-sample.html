@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>程式動漫人物小樣</title>
+<!-- 小樣：只在這裡看，還沒接進遊戲。預設可拖曳旋轉；網址加 #sheet 顯示多角度拼圖 -->
+<style>
+  body { margin: 0; overflow: hidden; background: #c9d6e6; font-family: "Microsoft JhengHei", sans-serif; }
+  canvas { display: block; }
+  .t { position: absolute; padding: 4px 12px; background: #1d2433cc; color: #fff; border-radius: 6px; font-size: 18px; }
+</style>
+</head>
+<body>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { buildWeapon } from '/src/game/entities/items/weaponModel.js';
+import { WEAPON_BASE_LOOKS } from '/src/data/weaponLooks.js';
+import { buildBoarSample, buildWolfSample } from '/src/game/entities/enemies/lowpoly/beastSamples.js';
+import { buildKoboldSample } from '/src/game/entities/enemies/lowpoly/koboldSamples.js';
+import { ENEMY_TYPES } from '/src/data/config.js';
+
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const rad = THREE.MathUtils.degToRad;
+
+// ───── 材質：兩階卡通光影＋沿法線外推的描邊 ─────
+const ramp = new THREE.DataTexture(new Uint8Array([70, 70, 70, 70, 70, 255, 255, 255]), 8, 1, THREE.RedFormat);
+ramp.minFilter = ramp.magFilter = THREE.NearestFilter;
+ramp.needsUpdate = true;
+const toon = (color, extra = {}) => new THREE.MeshToonMaterial({ color, gradientMap: ramp, ...extra });
+function lineMat(width, color = '#2a2030') {
+  const m = new THREE.MeshBasicMaterial({ color, side: THREE.BackSide });
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n transformed += normalize(normal) * ${width.toFixed(5)};`);
+  };
+  m.customProgramCacheKey = () => 'line' + width;
+  return m;
+}
+const LINE = lineMat(0.0028);
+const LINE_FINE = lineMat(0.0014, '#3a2420');
+function add(parent, geo, mat, line = LINE) {
+  const m = new THREE.Mesh(geo, mat);
+  m.castShadow = true;
+  if (line) m.add(new THREE.Mesh(geo, line));
+  parent.add(m);
+  return m;
+}
+
+// ───── 曲面工具 ─────
+function grid(rows, closed, capStart = true, capEnd = true) {
+  const n = rows[0].length, pos = rows.flat().flatMap((p) => [p.x, p.y, p.z]), idx = [];
+  for (let r = 0; r < rows.length - 1; r++) {
+    for (let i = 0; i < (closed ? n : n - 1); i++) {
+      const a = r * n + i, b = r * n + ((i + 1) % n), c = a + n, d = b + n;
+      idx.push(a, b, d, a, d, c);
+    }
+  }
+  const cap = (row, flip) => {
+    const c = row.reduce((s, p) => s.add(p), V(0, 0, 0)).divideScalar(n), k = pos.length / 3;
+    pos.push(c.x, c.y, c.z);
+    const base = flip ? 0 : (rows.length - 1) * n;
+    for (let i = 0; i < n; i++) {
+      const a = base + i, b = base + ((i + 1) % n);
+      idx.push(...(flip ? [k, b, a] : [k, a, b]));
+    }
+  };
+  if (closed && capStart) cap(rows[0], true);
+  if (closed && capEnd) cap(rows[rows.length - 1], false);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+/** 由下往上的平滑曲面。rings：[y, 寬半徑, 深半徑, z 偏移]；from/to 角度可只做一部分（衣擺、領子） */
+function loft(rings, { from = 0, to = 360, seg = 36, sub = 5 } = {}) {
+  const at = (i, k) => rings[i][k] ?? 0;
+  const cr = (a, b, c, d, t) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3);
+  const rows = [], closed = to - from >= 360, L = rings.length - 1;
+  for (let s = 0; s <= L * sub; s++) {
+    const i = Math.min(L - 1, Math.floor(s / sub)), t = s / sub - i;
+    const [y, rx, rz, z] = [0, 1, 2, 3].map((k) => (k === 0 ? at(i, 0) + (at(i + 1, 0) - at(i, 0)) * t
+      : cr(at(Math.max(0, i - 1), k), at(i, k), at(i + 1, k), at(Math.min(L, i + 2), k), t)));
+    rows.push(Array.from({ length: closed ? seg : seg + 1 }, (_, j) => {
+      const a = rad(from + ((to - from) * j) / seg);
+      return V(Math.sin(a) * rx, y, Math.cos(a) * rz + z);
+    }));
+  }
+  return grid(rows, closed);
+}
+/** 沿曲線的扁平束（髮束、手指、帶子）。shape(s) 回傳 0～1 的粗細 */
+function strand(points, w, th, shape, center = V(0, 0, 0), flatY = false) {
+  const curve = new THREE.CatmullRomCurve3(points), N = 16, M = 10, rows = [];
+  for (let i = 0; i <= N; i++) {
+    const s = i / N, p = curve.getPoint(s), T = curve.getTangent(s), O = p.clone().sub(center);
+    if (flatY) O.y = 0;
+    O.addScaledVector(T, -O.dot(T)).normalize();
+    const W = O.clone().cross(T), k = Math.max(0.02, shape(s));
+    rows.push(Array.from({ length: M }, (_, j) => {
+      const a = (j / M) * Math.PI * 2;
+      return p.clone().addScaledVector(W, Math.cos(a) * w * k).addScaledVector(O, Math.sin(a) * th * k);
+    }));
+  }
+  return grid(rows, true);
+}
+const LOCK = (s) => (s < 0.35 ? 0.75 + (0.25 * s) / 0.35 : 1 - ((s - 0.35) / 0.65) ** 1.8);
+const EVEN = () => 1;
+const FINGER = (s) => (s < 0.8 ? 1 : Math.sqrt(Math.max(0, 1 - ((s - 0.8) / 0.2) ** 2)) * 0.9 + 0.1);
+
+// ───── 臉：眼睛、眉毛、嘴用 canvas 畫，再投影到臉的曲面上 ─────
+function faceTexture(eye, hair) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 1024;
+  const g = c.getContext('2d');
+  const dark = '#2b1d24', brow = '#' + new THREE.Color(hair).multiplyScalar(0.6).getHexString();
+  for (const sx of [-1, 1]) {
+    g.save();
+    g.translate(512 + sx * 196, 512);
+    g.scale(sx * 1.12, 1.14); // 外眼角在 +x
+    // 眼白
+    const white = new Path2D('M-84 6 C-74 -58 -30 -84 14 -82 C62 -78 90 -40 92 0 C86 48 52 80 6 80 C-42 80 -76 52 -84 6Z');
+    g.fillStyle = '#fbf8f6';
+    g.fill(white);
+    g.save();
+    g.clip(white);
+    // 虹膜：上深下亮
+    const iris = g.createLinearGradient(0, -78, 0, 84), base = new THREE.Color(eye);
+    iris.addColorStop(0, '#' + base.clone().multiplyScalar(0.22).getHexString());
+    iris.addColorStop(0.5, eye);
+    iris.addColorStop(1, '#' + base.clone().lerp(new THREE.Color('#ffffff'), 0.5).getHexString());
+    g.fillStyle = iris;
+    g.beginPath(); g.ellipse(0, 2, 54, 78, 0, 0, 7); g.fill();
+    g.lineWidth = 6; g.strokeStyle = '#' + base.clone().multiplyScalar(0.2).getHexString(); g.stroke();
+    g.fillStyle = '#141226';
+    g.beginPath(); g.ellipse(0, 0, 23, 36, 0, 0, 7); g.fill();
+    // 上眼皮落在眼球上的影子
+    g.fillStyle = '#2a205055';
+    g.fillRect(-100, -90, 200, 46);
+    g.restore();
+    // 高光（兩眼同一側，所以要反鏡射）
+    g.fillStyle = '#fff';
+    g.beginPath(); g.ellipse(-20 * sx, -32, 15, 21, 0, 0, 7); g.fill();
+    g.beginPath(); g.ellipse(20 * sx, 38, 8, 10, 0, 0, 7); g.fill();
+    // 上睫毛：外側加粗上揚；下睫毛；雙眼皮
+    g.fillStyle = dark;
+    g.fill(new Path2D('M-94 14 C-80 -66 -34 -98 16 -96 C66 -92 96 -54 116 -34 C108 -24 104 -10 96 14 C88 -36 58 -70 12 -72 C-32 -72 -68 -46 -94 14Z'));
+    g.strokeStyle = dark; g.lineCap = 'round';
+    g.lineWidth = 6; g.stroke(new Path2D('M30 82 C58 76 76 58 86 34'));
+    g.strokeStyle = '#a5685a'; g.lineWidth = 5; g.stroke(new Path2D('M-58 -96 C-26 -120 36 -122 76 -92'));
+    // 眉毛
+    g.fillStyle = brow;
+    g.fill(new Path2D('M-84 -136 C-30 -166 40 -176 98 -150 C40 -160 -24 -146 -78 -118Z'));
+    g.restore();
+    // 臉頰淡淡的紅
+    const blush = g.createRadialGradient(512 + sx * 235, 625, 5, 512 + sx * 235, 625, 70);
+    blush.addColorStop(0, '#f0806a44'); blush.addColorStop(1, '#f0806a00');
+    g.fillStyle = blush; g.fillRect(0, 540, 1024, 170);
+  }
+  g.strokeStyle = '#a5584c'; g.lineCap = 'round';
+  g.lineWidth = 7; g.stroke(new Path2D('M516 628 L524 640'));
+  g.strokeStyle = '#8a3f3a'; g.lineWidth = 7; g.stroke(new Path2D('M468 742 C490 754 534 754 560 736'));
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+function headGeometry() {
+  const g = mergeVertices((() => { const s = new THREE.SphereGeometry(1, 72, 56); s.deleteAttribute('uv'); s.deleteAttribute('normal'); return s; })());
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const t = Math.max(0, -y);
+    x *= 0.092 * (1 - 0.3 * t ** 2.2);
+    z = (z > 0 ? z * 0.1 : z * 0.112 * (1 - 0.4 * t)) + 0.042 * t * t;
+    y *= 0.124;
+    if (z > 0.03) z += 0.011 * Math.exp(-((x / 0.009) ** 2) - ((y + 0.034) / 0.013) ** 2);
+    p.setXYZ(i, x, y, z);
+  }
+  g.computeVertexNormals();
+  // 臉的法線往橢球靠，卡通陰影才會乾淨
+  const n = g.attributes.normal, a = V(), b = V();
+  for (let i = 0; i < p.count; i++) {
+    a.fromBufferAttribute(n, i);
+    b.set(p.getX(i), p.getY(i) * 0.55, p.getZ(i) + 0.02).normalize();
+    a.lerp(b, 0.85).normalize();
+    n.setXYZ(i, a.x, a.y, a.z);
+  }
+  return g;
+}
+function faceDecal(head) {
+  const g = head.clone(), p = g.attributes.position, n = g.attributes.normal, uv = [], idx = [];
+  for (let i = 0; i < p.count; i++) uv.push((p.getX(i) + 0.1) / 0.2, (p.getY(i) + 0.13) / 0.2);
+  const src = head.index.array;
+  for (let i = 0; i < src.length; i += 3) if ([0, 1, 2].every((k) => p.getZ(src[i + k]) > 0.03)) idx.push(src[i], src[i + 1], src[i + 2]);
+  for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) + n.getX(i) * 0.0006, p.getY(i) + n.getY(i) * 0.0006, p.getZ(i) + n.getZ(i) * 0.0006);
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  return g;
+}
+
+// ───── 頭髮：頭皮底＋一束一束的髮束，中段有一圈亮帶 ─────
+function buildHair(head, color) {
+  const base = new THREE.Color(color), light = base.clone().lerp(new THREE.Color('#ffd9a8'), 0.42), deep = base.clone().multiplyScalar(0.72);
+  const mat = toon('#ffffff', { vertexColors: true });
+  const tint = (g) => {
+    const p = g.attributes.position, col = [];
+    for (let i = 0; i < p.count; i++) {
+      const y = p.getY(i), c = y > 0.068 && y < 0.086 ? light : y < -0.05 ? deep : base;
+      col.push(c.r, c.g, c.b);
+    }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    return g;
+  };
+  const on = (th, ph, k) => V(Math.sin(rad(th)) * Math.cos(rad(ph)) * 0.092 * k, Math.sin(rad(ph)) * 0.124 * k, Math.cos(rad(th)) * Math.cos(rad(ph)) * 0.108 * k);
+  // 頭皮底
+  const cap = mergeVertices((() => { const s = new THREE.SphereGeometry(1, 60, 48); s.deleteAttribute('uv'); return s; })());
+  const p = cap.attributes.position, keep = [];
+  const ok = (i) => { const z = p.getZ(i); return p.getY(i) > (z > 0.45 ? 0.55 : z > 0 ? 0.55 - (0.45 - z) * 1.3 : -0.5); };
+  for (let i = 0; i < cap.index.count; i += 3) { const t = [0, 1, 2].map((k) => cap.index.getX(i + k)); if (t.every(ok)) keep.push(...t); }
+  cap.setIndex(keep);
+  cap.scale(0.101, 0.135, 0.12);
+  add(head, tint(cap), mat, LINE_FINE);
+  const lock = (pts, w, th = 0.011) => add(head, tint(strand(pts, w, th, LOCK, V(0, -0.02, 0))), mat, LINE_FINE);
+  // 瀏海與鬢角：[根部角度, 尾端角度, 尾端高度, 寬]
+  for (const [a, b, y, w] of [
+    [-30, -44, -0.022, 0.021], [34, 46, -0.03, 0.021], [-14, -27, 0.004, 0.02], [20, 31, 0.0, 0.02],
+    [2, -10, -0.024, 0.019], [10, 13, 0.006, 0.017], [-52, -62, -0.055, 0.02], [54, 63, -0.06, 0.02],
+    [-74, -76, -0.098, 0.021], [74, 76, -0.098, 0.021], [-94, -94, -0.085, 0.024], [94, 94, -0.085, 0.024],
+  ]) {
+    const tip = V(Math.sin(rad(b)) * 0.104, y, Math.cos(rad(b)) * 0.119);
+    const mid = V(Math.sin(rad((a + b) / 2 + 2)) * 0.108, 0.05 + y * 0.35, Math.cos(rad((a + b) / 2 + 2)) * 0.124);
+    lock([on(a * 0.8, 72, 1.08), on(a, 46, 1.15), mid, tip], w);
+  }
+  // 後腦：三層，尾端外翹
+  for (const [ph, y, k, w, list] of [
+    [10, -0.135, 1.22, 0.028, [112, 136, 160, 184, 208, 232, 250]],
+    [38, -0.075, 1.36, 0.03, [104, 128, 152, 176, 200, 224, 248, 262]],
+    [66, -0.005, 1.42, 0.03, [100, 132, 164, 196, 228, 260]],
+  ]) for (const a of list) lock([on(a, ph + 18, 1.05), on(a, ph, 1.14), on(a + 3, ph - 28, 1.2), V(Math.sin(rad(a + 6)) * 0.092 * k, y, Math.cos(rad(a + 6)) * 0.108 * k)], w, 0.014);
+  // 頭頂翹髮
+  for (const [a, h, r, w] of [[-75, 0.112, 0.112, 0.017], [62, 0.12, 0.108, 0.018], [115, 0.13, 0.115, 0.022], [160, 0.142, 0.118, 0.022], [205, 0.138, 0.12, 0.022], [250, 0.128, 0.115, 0.02]]) {
+    const s = Math.sin(rad(a)), c = Math.cos(rad(a));
+    lock([V(s * 0.006, 0.126, c * 0.006 - 0.012), V(s * 0.04, 0.133, c * 0.04 - 0.012), V(s * 0.075, 0.125, c * 0.075 - 0.012), V(s * r, h, c * r - 0.012)], w, 0.008);
+  }
+}
+
+// ───── 整個人：約 6.4 頭身、身高約 1.75，面向 +Z，右手在 -X ─────
+function buildAnimeHuman(o = {}) {
+  const C = { skin: '#ffe0c8', hair: '#7a4a30', eyes: '#3f78c8', coat: '#2f6b9c', trim: '#f0e6d0', pants: '#3b3d50', leather: '#7a5232', boot: '#4a3428', steel: '#c4ceda', brass: '#dcb452', scarf: '#b8433c', ...o };
+  const M = Object.fromEntries(Object.entries(C).map(([k, v]) => [k, toon(v)]));
+  const coatIn = toon(C.coat, { side: THREE.DoubleSide });
+  const root = new THREE.Group();
+  const group = (parent, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; };
+  const P = 0.93;
+  const body = group(root, 0, P, 0);
+  const Y = (rings) => rings.map(([y, ...r]) => [y - P, ...r]);
+
+  // 腿
+  const legs = [], knees = [];
+  for (const sx of [-1, 1]) {
+    const leg = group(body, sx * 0.078, 0, 0);
+    leg.rotation.z = sx * 0.035;
+    add(leg, loft([[-0.43, 0.05, 0.055], [-0.22, 0.068, 0.074], [-0.02, 0.07, 0.08], [0.05, 0.05, 0.06]]), M.pants);
+    const knee = group(leg, 0, -0.42, 0);
+    add(knee, loft([[-0.2, 0.05, 0.055, -0.004], [-0.05, 0.05, 0.055], [0.02, 0.046, 0.05]]), M.pants);
+    add(knee, loft([[-0.48, 0.04, 0.05], [-0.38, 0.041, 0.047], [-0.22, 0.057, 0.062, -0.006], [-0.1, 0.06, 0.066]]), M.boot);
+    add(knee, loft([[-0.135, 0.065, 0.071], [-0.085, 0.069, 0.075]]), M.leather);
+    const foot = loft([[-0.055, 0.03, 0.032], [0, 0.042, 0.048], [0.08, 0.046, 0.036, 0.008], [0.14, 0.036, 0.026, 0.014], [0.168, 0.012, 0.012, 0.018]]);
+    foot.rotateX(Math.PI / 2);
+    const fp = foot.attributes.position;
+    for (let i = 0; i < fp.count; i++) fp.setY(i, Math.max(-0.036, fp.getY(i)));
+    foot.computeVertexNormals();
+    add(knee, foot, M.boot).position.y = -0.472;
+    legs.push(leg); knees.push(knee);
+  }
+
+  // 身體、外套
+  add(body, loft(Y([[0.86, 0.13, 0.095], [0.95, 0.138, 0.1], [1.02, 0.125, 0.09]])), M.pants);
+  const torso = [[0.95, 0.142, 0.104], [1.04, 0.122, 0.09], [1.13, 0.126, 0.094], [1.25, 0.156, 0.108], [1.33, 0.166, 0.1], [1.385, 0.13, 0.08], [1.425, 0.06, 0.056]];
+  add(body, loft(Y(torso)), M.coat);
+  add(body, loft(Y(torso.slice(0, 6).map(([y, a, b]) => [y, a * 1.012 + 0.001, b + 0.003])), { from: -9, to: 9, seg: 6 }), toon(C.trim, { side: THREE.DoubleSide }), null);
+  for (const [a, b] of [[22, 174], [186, 338]]) {
+    add(body, loft(Y([[0.56, 0.222, 0.2, -0.02], [0.72, 0.198, 0.168, -0.01], [0.88, 0.172, 0.13], [0.99, 0.138, 0.102]]), { from: a, to: b }), coatIn);
+    add(body, loft(Y([[0.56, 0.225, 0.203, -0.02], [0.585, 0.222, 0.199, -0.019]]), { from: a, to: b }), toon(C.trim, { side: THREE.DoubleSide }), null);
+  }
+  add(body, loft(Y([[0.972, 0.146, 0.109], [1.02, 0.136, 0.102]])), M.leather);
+  add(body, new THREE.TorusGeometry(0.022, 0.006, 8, 20), M.brass).position.set(0, 0.997 - P, 0.112);
+  // 斜背帶：貼著胸口與背
+  const ring = (y) => { const i = torso.findIndex((r) => r[0] >= y), a = torso[i - 1], b = torso[i], t = (y - a[0]) / (b[0] - a[0]); return [1, 2].map((k) => a[k] + (b[k] - a[k]) * t + 0.006); };
+  for (const side of [1, -1]) {
+    const pts = Array.from({ length: 9 }, (_, i) => { const y = 1.375 - i * 0.044, a = rad(48 - i * 13.5), [rx, rz] = ring(y); return V(Math.sin(a) * rx, y - P, side * Math.cos(a) * rz); });
+    add(body, strand(pts, 0.016, 0.004, EVEN, V(0, 0, 0), true), M.leather);
+  }
+
+  // 脖子、圍巾
+  add(body, loft(Y([[1.39, 0.05, 0.05], [1.44, 0.04, 0.042], [1.52, 0.04, 0.044]])), M.skin);
+  add(body, loft(Y([[1.392, 0.082, 0.075], [1.415, 0.1, 0.092, 0.005], [1.445, 0.086, 0.082, 0.004], [1.458, 0.06, 0.06]])), M.scarf);
+  add(body, loft(Y([[1.432, 0.075, 0.07], [1.45, 0.088, 0.083, 0.005], [1.47, 0.072, 0.07, 0.003], [1.476, 0.055, 0.055]])), M.scarf);
+  for (const [x, l] of [[0.02, 0.2], [-0.035, 0.27]]) add(body, strand([V(x, 0.49, -0.08), V(x * 1.4, 0.44, -0.122), V(x * 2, 0.44 - l * 0.6, -0.14), V(x * 2.6, 0.44 - l, -0.165)], 0.032, 0.006, (s) => 0.6 + 0.4 * s, V(0, 0, 0), true), M.scarf);
+
+  // 頭
+  const head = group(body, 0, 1.588 - P, 0.008);
+  const hg = headGeometry();
+  add(head, hg, M.skin, LINE_FINE);
+  const decal = new THREE.Mesh(faceDecal(hg), new THREE.MeshBasicMaterial({ map: faceTexture(C.eyes, C.hair), transparent: true, depthWrite: false }));
+  head.add(decal);
+  for (const sx of [-1, 1]) {
+    const ear = add(head, new THREE.SphereGeometry(1, 16, 12).scale(0.01, 0.026, 0.016), M.skin, LINE_FINE);
+    ear.position.set(sx * 0.092, -0.028, 0); ear.rotation.y = sx * -0.35;
+  }
+  buildHair(head, C.hair);
+
+  // 手臂
+  const arms = [], elbows = [];
+  for (const sx of [-1, 1]) {
+    const arm = group(body, sx * 0.158, 1.345 - P, 0);
+    arm.rotation.z = sx * 0.17;
+    add(arm, loft([[-0.27, 0.04, 0.043], [-0.14, 0.047, 0.051], [-0.02, 0.054, 0.058], [0.03, 0.04, 0.045], [0.046, 0.012, 0.014]]), M.coat);
+    const elbow = group(arm, 0, -0.26, 0);
+    elbow.rotation.x = sx < 0 ? -0.55 : -0.16;
+    add(elbow, loft([[-0.2, 0.036, 0.038], [-0.08, 0.044, 0.046], [0.0, 0.041, 0.044], [0.025, 0.03, 0.03]]), M.coat);
+    add(elbow, loft([[-0.225, 0.033, 0.036], [-0.16, 0.042, 0.045], [-0.105, 0.05, 0.053]]), M.leather);
+    add(elbow, loft([[-0.118, 0.053, 0.056], [-0.1, 0.054, 0.057]]), M.brass);
+    const hand = group(elbow, 0, -0.225, 0);
+    add(hand, loft([[-0.075, 0.013, 0.034], [-0.04, 0.017, 0.037], [0, 0.017, 0.024], [0.015, 0.018, 0.022]]), M.skin, LINE_FINE);
+    const curl = sx < 0 ? 1 : 0.35;
+    for (let f = 0; f < 4; f++) {
+      const z = 0.025 - f * 0.0165, l = [0.055, 0.062, 0.058, 0.046][f];
+      add(hand, strand([V(0, -0.066, z), V(-sx * 0.004, -0.07 - l * 0.4, z), V(-sx * (0.008 + 0.022 * curl), -0.07 - l * (0.85 - 0.35 * curl), z), V(-sx * (0.014 + 0.034 * curl), -0.07 - l * (1 - 0.72 * curl), z)], 0.0082, 0.0082, FINGER, V(sx, 0, 0)), M.skin, LINE_FINE);
+    }
+    add(hand, strand([V(0, -0.02, 0.026), V(-sx * 0.008, -0.042, 0.042), V(-sx * 0.014, -0.068, 0.046)], 0.0095, 0.009, FINGER, V(sx, 0, 0)), M.skin, LINE_FINE);
+    arms.push(arm); elbows.push(elbow);
+    if (sx > 0) {
+      // 左肩甲
+      for (const [y, r, m] of [[-0.035, 1.08, M.steel], [0, 1, M.steel]]) {
+        const g = loft([[-0.03, 0.072 * r, 0.078 * r], [0.01, 0.068 * r, 0.074 * r], [0.045, 0.045 * r, 0.05 * r], [0.06, 0.008, 0.008]]);
+        add(arm, g, m).position.set(0.008, y, 0);
+      }
+      add(arm, loft([[-0.072, 0.08, 0.087], [-0.06, 0.08, 0.087]]), M.brass).position.x = 0.008;
+    } else {
+      const w = buildWeapon(WEAPON_BASE_LOOKS.starter_sword.fixed).group;
+      anime(w, 0.0028);
+      w.position.set(0.018, -0.3, 0.004); w.rotation.x = -1.0; w.scale.setScalar(0.88);
+      elbow.add(w);
+    }
+  }
+  return { root, body, head, legs, knees, arms, elbows };
+}
+
+/** 把現有模型換成卡通光影＋描邊：描邊用合併頂點後的平滑法線，尖角才不會裂開 */
+function anime(root, width) {
+  const line = lineMat(width), list = [];
+  root.traverse((o) => { if (o.isMesh && o.material?.isMeshLambertMaterial) list.push(o); });
+  for (const m of list) {
+    m.material = new THREE.MeshToonMaterial({ color: m.material.color, vertexColors: m.material.vertexColors, gradientMap: ramp });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', m.geometry.attributes.position.clone());
+    if (m.geometry.index) g.setIndex(m.geometry.index.clone());
+    const s = mergeVertices(g, 1e-4);
+    s.computeVertexNormals();
+    m.add(new THREE.Mesh(s, line));
+  }
+  return root;
+}
+
+// ───── 場景 ─────
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.shadowMap.enabled = true;
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#c9d6e6');
+scene.add(new THREE.HemisphereLight('#f4f2ff', '#c8b8c8', 1.7));
+const sun = new THREE.DirectionalLight('#fff4e4', 1.75);
+sun.position.set(3, 5, 5);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5 });
+scene.add(sun);
+const ground = new THREE.Mesh(new THREE.CircleGeometry(30, 48), toon('#a9bd8c'));
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+const hero = buildAnimeHuman();
+scene.add(hero.root);
+let tri = 0;
+hero.root.traverse((o) => { if (o.isMesh) tri += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3; });
+const beasts = new THREE.Group();
+const E = ENEMY_TYPES;
+for (const [m, s, x, z, r] of [
+  [buildWolfSample({ color: E.wolf.color }), E.wolf.scale, -1.6, -0.3, 0.9],
+  [buildBoarSample({ color: E.boar.color }), E.boar.scale, 1.75, -0.5, -0.8],
+  [buildKoboldSample('scout', E.kobold_scout.color), E.kobold_scout.scale, 3.35, 0, -0.35],
+]) {
+  anime(m.root, 0.005);
+  const g = new THREE.Group();
+  g.add(m.root); g.scale.setScalar(s); g.position.set(x, 0, z); g.rotation.y = r;
+  beasts.add(g);
+}
+scene.add(beasts);
+const cam = new THREE.PerspectiveCamera(24, 1, 0.05, 100);
+const look = (ang, y, dist, x = 0, up = 0) => { cam.position.set(x + Math.sin(rad(ang)) * dist, y + up, Math.cos(rad(ang)) * dist); cam.lookAt(x, y, 0); };
+
+if (location.hash === '#sheet') {
+  const W = 1600, H = 1300;
+  renderer.setSize(W, H);
+  renderer.setScissorTest(true);
+  const views = [
+    [0, 0, 500, 560, '臉：正面', false, () => look(0, 1.585, 0.95)],
+    [500, 0, 500, 560, '臉：斜側', false, () => look(42, 1.585, 0.95, 0, 0.03)],
+    [1000, 0, 300, 560, '全身', false, () => look(18, 0.89, 4.7, 0, 0.15)],
+    [1300, 0, 300, 560, '背面', false, () => look(200, 0.89, 4.7, 0, 0.15)],
+    [0, 560, 1600, 740, '和怪物放在一起（怪物是現有模型，只換光影和描邊）', true, () => look(0, 0.98, 7.0, 0.95, 0.5)],
+  ];
+  for (const [x, y, w, h, label, withBeasts, aim] of views) {
+    beasts.visible = withBeasts;
+    cam.aspect = w / h; cam.updateProjectionMatrix(); aim();
+    renderer.setViewport(x, H - y - h, w, h);
+    renderer.setScissor(x, H - y - h, w, h);
+    renderer.render(scene, cam);
+    const d = document.createElement('div');
+    d.className = 't'; d.textContent = label; d.style.left = x + 10 + 'px'; d.style.top = y + 10 + 'px';
+    document.body.append(d);
+  }
+  document.title = `三角形 ${tri}`;
+} else {
+  const ctl = new OrbitControls(cam, renderer.domElement);
+  ctl.target.set(0, 0.95, 0);
+  cam.position.set(1.5, 1.4, 4.8);
+  const fit = () => { renderer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); };
+  addEventListener('resize', fit);
+  fit();
+  renderer.setAnimationLoop(() => { ctl.update(); renderer.render(scene, cam); });
+}
+window.__anime = { hero, tri };
+</script>
+</body>
+</html>

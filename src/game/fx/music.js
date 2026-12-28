@@ -1,23 +1,61 @@
+import { SONGS } from '../../data/music.js';
+import { Instruments } from './instruments.js';
+
 /**
- * 即時作曲的背景音樂與環境音（Web Audio，沒有音檔）。
- * 每種氣氛 = 調性＋和弦進行＋速度＋樂器；旋律每次都用亂數重新走一遍，不會一直重複同一段。
- * 播哪一種由 systems/app/SoundscapeSystem.js 決定。
+ * 配樂播放器與環境音（Web Audio，沒有音檔）：把 data/music.js 的樂譜排成音符，交給 fx/instruments.js 演奏。
+ * 播哪一首由 systems/app/SoundscapeSystem.js 決定；切到別首再回來，會從上次的段落接著播。
  */
-const SCALE = { major: [0, 2, 4, 5, 7, 9, 11], minor: [0, 2, 3, 5, 7, 8, 10], dorian: [0, 2, 3, 5, 7, 9, 10] };
+const MUSIC_GAIN = 0.4; // 設定音量 1 時的大小（使用者試聽後選的：第一版的 2 倍）
+const AMB_GAIN = 1;
+const NOTE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+const CHORD = { '': [0, 4, 7], m: [0, 3, 7], 7: [0, 4, 7, 10], m7: [0, 3, 7, 10], maj7: [0, 4, 7, 11], sus4: [0, 5, 7] };
 
-/** root：主音（MIDI）；chords：和弦級數（0 = 主和弦），每個和弦一小節；arp 撥弦密度、lead 旋律機率、drum 鼓組 */
-export const MOODS = {
-  title: { root: 50, scale: 'major', bpm: 66, chords: [0, 4, 5, 3], pad: 0.5, arp: 0.5, lead: 0.35, drum: null },
-  town: { root: 53, scale: 'major', bpm: 84, chords: [0, 3, 5, 4, 0, 5, 3, 4], pad: 0.3, arp: 0.75, lead: 0.5, drum: null },
-  field: { root: 50, scale: 'major', bpm: 76, chords: [0, 5, 3, 4, 0, 2, 3, 4], pad: 0.42, arp: 0.4, lead: 0.4, drum: null },
-  highland: { root: 52, scale: 'dorian', bpm: 72, chords: [0, 3, 6, 4], pad: 0.5, arp: 0.3, lead: 0.35, drum: null },
-  night: { root: 45, scale: 'dorian', bpm: 58, chords: [0, 3, 5, 6], pad: 0.5, arp: 0.25, lead: 0.2, drum: null },
-  dark: { root: 41, scale: 'minor', bpm: 52, chords: [0, 0, 5, 4], pad: 0.6, arp: 0.1, lead: 0.1, drum: null },
-  battle: { root: 45, scale: 'minor', bpm: 126, chords: [0, 5, 3, 4], pad: 0.22, arp: 0.9, lead: 0.3, drum: 'light', bass: true },
-  boss: { root: 40, scale: 'minor', bpm: 144, chords: [0, 0, 5, 6, 0, 3, 4, 4], pad: 0.3, arp: 1, lead: 0.55, drum: 'heavy', bass: true },
-};
+const pc = (s) => NOTE[s[0]] + (s[1] === '#' ? 1 : s[1] === 'b' ? -1 : 0);
+/** 'F#5' → MIDI 音高 */
+export const midiOf = (s) => pc(s) + 12 * (Number(s.at(-1)) + 1);
 
-const freq = (midi) => 440 * 2 ** ((midi - 69) / 12);
+/** 'G/B' → { root, bass, tones } */
+export function parseChord(name) {
+  const [main, slash] = name.split('/');
+  const [, root, kind] = main.match(/^([A-G][#b]?)(.*)$/);
+  return { root: pc(root), bass: pc(slash || root), tones: CHORD[kind].map((i) => (pc(root) + i + 12) % 12) };
+}
+
+/** 主旋律文字 → 每小節的音符 [{ at, len, midi }]（單位：八分音符） */
+export function parseTune(text) {
+  return text.split('|').map((bar) => {
+    let at = 0;
+    const out = [];
+    for (const tok of bar.trim().split(/\s+/)) {
+      const [name, len] = tok.split(':');
+      if (name !== '_') out.push({ at, len: Number(len), midi: midiOf(name) });
+      at += Number(len);
+    }
+    out.total = at;
+    return out;
+  });
+}
+
+/** 從 low 往上數第 i 個和弦音 */
+function chordTone(ch, low, i) {
+  const list = [];
+  for (let m = low; list.length <= i; m++) if (ch.tones.includes(((m % 12) + 12) % 12)) list.push(m);
+  return list[i];
+}
+const rootFrom = (p, low) => low + ((((p - low) % 12) + 12) % 12);
+
+const songs = {};
+function song(id) {
+  if (!songs[id]) {
+    const S = SONGS[id];
+    const parts = {};
+    for (const [k, p] of Object.entries(S.parts)) parts[k] = { chords: p.chords.split(' ').map(parseChord), tune: p.tune ? parseTune(p.tune) : null };
+    const line = []; // 整首攤平成一小節一格
+    for (const [k, band] of S.form) parts[k].chords.forEach((ch, i) => line.push({ ch, tune: parts[k].tune?.[i], band, i, last: i === parts[k].chords.length - 1 }));
+    songs[id] = { line };
+  }
+  return songs[id];
+}
 
 export class Music {
   /** sfx：fx/audio.js 的 Sfx（共用 AudioContext） */
@@ -26,6 +64,11 @@ export class Music {
     this.mood = null;
     this.volume = 0.7;
     this.ambVolume = 0.8;
+    this.hot = false; // BOSS 狂暴：加入 hot 樂器、速度變快
+    this.mix = {}; // 試聽頁用：各類樂器的音量倍率 { tune, chord, low, drum }
+    this.speed = 1;
+    this.shift = 0;
+    this.resume = {}; // 每首上次播到第幾小節
     this.amb = {};
     this.ambTarget = {};
     this.nextBird = 0;
@@ -35,25 +78,40 @@ export class Music {
     if (this.out) return true;
     const ctx = this.sfx.ctx;
     if (!ctx || ctx.state !== 'running') return false;
+    this.build(ctx);
+    return true;
+  }
+
+  build(ctx) {
     this.ctx = ctx;
+    this.band = new Instruments(ctx);
     this.out = ctx.createGain();
-    this.out.gain.value = 0.32 * this.volume;
-    // 簡單的殘響：亂數衰減的脈衝
-    const len = ctx.sampleRate * 2.4;
+    this.out.gain.value = MUSIC_GAIN * this.volume;
+    // 所有樂器先進來這裡：壓住突然變大的瞬間，再加殘響
+    this.input = ctx.createDynamicsCompressor();
+    this.input.threshold.value = -16;
+    this.input.ratio.value = 3;
+    this.input.attack.value = 0.008;
+    this.input.release.value = 0.2;
+    this.input.connect(this.out).connect(ctx.destination);
+    // 殘響：左右不同、高頻先消失的亂數脈衝
+    const len = Math.floor(ctx.sampleRate * 2.8);
     const ir = ctx.createBuffer(2, len, ctx.sampleRate);
     for (let c = 0; c < 2; c++) {
       const d = ir.getChannelData(c);
-      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 2.6;
+      let lp = 0;
+      for (let i = 0; i < len; i++) {
+        const k = i / len;
+        lp += (Math.random() * 2 - 1 - lp) * (0.75 - 0.6 * k);
+        d[i] = lp * (1 - k) ** 3.2 * Math.min(1, i / 500);
+      }
     }
-    const verb = ctx.createConvolver();
-    verb.buffer = ir;
-    const wet = ctx.createGain();
-    wet.gain.value = 0.35;
-    this.out.connect(ctx.destination);
-    this.out.connect(verb).connect(wet).connect(ctx.destination);
+    this.verb = ctx.createConvolver();
+    this.verb.buffer = ir;
+    this.verb.connect(this.out);
     // 環境音：同一份雜訊經過不同濾波器
     this.ambOut = ctx.createGain();
-    this.ambOut.gain.value = 0.5 * this.ambVolume;
+    this.ambOut.gain.value = AMB_GAIN * this.ambVolume;
     this.ambOut.connect(ctx.destination);
     for (const [id, type, f, q] of [['wind', 'bandpass', 420, 0.6], ['leaves', 'highpass', 3200, 0.4], ['cave', 'lowpass', 160, 0.8]]) {
       const src = ctx.createBufferSource();
@@ -69,35 +127,58 @@ export class Music {
       src.start();
       this.amb[id] = { g, flt, f };
     }
-    return true;
   }
 
   setVolumes(music, ambience) {
     this.volume = music;
     this.ambVolume = ambience;
     if (!this.out) return;
-    this.out.gain.setTargetAtTime(0.32 * music, this.ctx.currentTime, 0.1);
-    this.ambOut.gain.setTargetAtTime(0.5 * ambience, this.ctx.currentTime, 0.1);
+    this.out.gain.setTargetAtTime(MUSIC_GAIN * music, this.ctx.currentTime, 0.1);
+    this.ambOut.gain.setTargetAtTime(AMB_GAIN * ambience, this.ctx.currentTime, 0.1);
   }
 
-  /** 換氣氛：舊的淡出、新的從頭開始 */
+  /** 換曲子（SONGS 的 id；null 停止）：舊的淡出 */
   play(mood) {
     if (mood === this.mood) return;
+    if (this.mood && this.bus) this.resume[this.mood] = this.sectionStart(this.mood, this.bar);
     this.mood = mood;
     if (!this.out) return;
     const t = this.ctx.currentTime;
     if (this.bus) {
       const old = this.bus;
-      old.gain.setTargetAtTime(0, t, 0.5);
+      old.gain.cancelScheduledValues(t);
+      old.gain.setTargetAtTime(0, t, 0.45);
       setTimeout(() => old.disconnect(), 4000);
+      this.bus = null;
     }
+    if (!mood) return;
+    const S = SONGS[mood];
     this.bus = this.ctx.createGain();
     this.bus.gain.setValueAtTime(0, t);
-    this.bus.gain.setTargetAtTime(1, t, 0.6);
-    this.bus.connect(this.out);
+    this.bus.gain.setTargetAtTime(S.gain, t, S.bpm > 125 ? 0.12 : 0.6);
+    this.bus.connect(this.input);
+    const send = this.ctx.createGain();
+    send.gain.value = S.verb;
+    this.bus.connect(send).connect(this.verb);
+    // 戰鬥類每次從頭開始，其他接著上次的段落
+    this.bar = /^(battle|boss)/.test(mood) ? 0 : this.resume[mood] || 0;
     this.step = 0;
-    this.next = t + 0.15;
-    this.note = 7;
+    this.next = t + 0.12;
+  }
+
+  /** 跳到下一段（試聽頁用） */
+  skip() {
+    if (!this.bus) return;
+    const { line } = song(this.mood);
+    do this.bar = (this.bar + 1) % line.length; while (line[this.bar].i > 0);
+    this.step = 0;
+  }
+
+  sectionStart(id, bar) {
+    const { line } = song(id);
+    let i = bar % line.length;
+    while (line[i].i > 0) i--;
+    return i;
   }
 
   /** wind / leaves / cave：0~1 的目標音量；birds：白天野外 */
@@ -129,83 +210,71 @@ export class Music {
       this.nextCricket = now + 0.7 + Math.random() * 1.4;
     }
     if (!this.bus || this.volume <= 0) return;
-    if (this.next < now - 0.5) this.next = now + 0.1; // 分頁在背景停過：不要補一大串音
-    const M = MOODS[this.mood];
-    const spb = 60 / M.bpm / 2; // 八分音符
-    while (this.next < now + 0.5) {
-      this.schedule(M, this.step, this.next, spb);
-      this.next += spb;
-      this.step++;
-    }
+    if (this.next < now - 0.3) this.next = now + 0.1; // 分頁在背景停過：不要補一大串音
+    this.fill(now + 0.5);
   }
 
-  /** 音階第 deg 級（可以超過 7，自動升八度）的音高 */
-  pitch(M, deg, oct = 0) {
-    const s = SCALE[M.scale];
-    return M.root + s[((deg % 7) + 7) % 7] + 12 * (Math.floor(deg / 7) + oct);
-  }
-
-  schedule(M, step, t, spb) {
-    const bar = Math.floor(step / 8);
-    const beat = step % 8;
-    const ch = M.chords[bar % M.chords.length];
-    const barLen = spb * 8;
-    if (beat === 0) {
-      for (const [i, d] of [0, 2, 4, 6].entries()) {
-        if (i === 3 && M.drum) continue;
-        this.voice(this.bus, freq(this.pitch(M, ch + d)), t, barLen * 1.15, 'triangle', 0.1 * M.pad, barLen * 0.3);
-        this.voice(this.bus, freq(this.pitch(M, ch + d)) * 1.004, t, barLen * 1.15, 'sawtooth', 0.018 * M.pad, barLen * 0.35);
+  /** 把 until 之前的音符排進去（一次一格十六分音符） */
+  fill(until) {
+    const S = SONGS[this.mood];
+    const { line } = song(this.mood);
+    while (this.next < until) {
+      const sixteenth = 60 / (S.bpm * this.speed * (this.hot ? 1.06 : 1)) / 4;
+      const cell = line[this.bar % line.length];
+      for (const part of S.bands[cell.band]) if (!part.hot || this.hot) this.playPart(part, cell, S.bar * 2, this.next, sixteenth);
+      this.next += sixteenth;
+      if (++this.step >= S.bar * 2) {
+        this.step = 0;
+        this.bar = (this.bar + 1) % line.length;
       }
-      if (!M.bass) this.voice(this.bus, freq(this.pitch(M, ch, -1)), t, barLen, 'sine', 0.2, 0.05);
     }
-    if (M.bass && (beat % 2 === 0 || beat === 7)) this.voice(this.bus, freq(this.pitch(M, ch, -1)), t, spb * 0.9, 'triangle', 0.26, 0.01);
-    // 撥弦：和弦內音輪流
-    if (Math.random() < M.arp) {
-      const tones = [0, 2, 4, 7, 4, 2, 9, 4];
-      this.voice(this.bus, freq(this.pitch(M, ch + tones[beat], 1)), t, spb * 2.2, 'triangle', beat % 4 === 0 ? 0.075 : 0.05, 0.005);
-    }
-    // 旋律：在音階上小步走，重拍靠向和弦音；每四小節休息一小節
-    if (bar % 4 !== 3 && beat % 2 === 0 && Math.random() < M.lead) {
-      this.note += Math.round((Math.random() - 0.5) * 4);
-      this.note = Math.max(5, Math.min(13, this.note));
-      if (beat === 0) {
-        const rel = (((this.note - ch) % 7) + 7) % 7;
-        if (rel % 2 === 1) this.note -= 1;
-      }
-      const len = spb * (Math.random() < 0.4 ? 4 : 2);
-      this.voice(this.bus, freq(this.pitch(M, this.note, 1)), t, len, M.drum ? 'sawtooth' : 'sine', M.drum ? 0.035 : 0.09, 0.03);
-    }
-    if (M.drum) this.drums(M.drum, beat, t, bar);
   }
 
-  drums(kind, beat, t, bar) {
-    const heavy = kind === 'heavy';
-    if (beat === 0 || beat === 4 || (heavy && (beat === 3 || beat === 7) && bar % 2)) {
-      const o = this.ctx.createOscillator();
-      const g = this.ctx.createGain();
-      o.frequency.setValueAtTime(heavy ? 120 : 100, t);
-      o.frequency.exponentialRampToValueAtTime(42, t + 0.14);
-      g.gain.setValueAtTime(heavy ? 0.5 : 0.32, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
-      o.connect(g).connect(this.bus);
-      o.start(t);
-      o.stop(t + 0.3);
+  /** 一個樂器在這一格要彈什麼 */
+  playPart(P, { ch, tune, i }, steps, t0, dt) {
+    const s = this.step;
+    const group = P.play === 'tune' ? 'tune' : P.play === 'drum' ? 'drum' : P.play === 'bass' ? 'low' : 'chord';
+    const vol = P.vol * (this.mix[group] ?? 1);
+    if (vol <= 0) return;
+    const t = t0 + Math.random() * 0.008; // 真人不會完全準時
+    const human = 0.9 + Math.random() * 0.2;
+    const note = (midi, dur, vel, pan) => this.band.play(P.inst, this.bus, midi + this.shift, t, dur, vel * vol * human, pan);
+    if (P.play === 'drum') {
+      const v = P.seq[s % P.seq.length];
+      if (v > '0' && i % (P.every || 1) === 0) this.band.drum(P.inst, this.bus, t, (v / 9) * vol * human);
+      return;
     }
-    if (beat === 2 || beat === 6) this.hiss(t, 0.14, heavy ? 0.2 : 0.11, 1700);
-    this.hiss(t, 0.04, beat % 2 ? 0.03 : 0.05, 7000);
-  }
-
-  hiss(t, dur, vol, f) {
-    const src = this.ctx.createBufferSource();
-    src.buffer = this.sfx.noiseBuf;
-    const flt = this.ctx.createBiquadFilter();
-    flt.type = 'highpass';
-    flt.frequency.value = f;
-    const g = this.ctx.createGain();
-    g.gain.setValueAtTime(vol, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    src.connect(flt).connect(g).connect(this.bus);
-    src.start(t, Math.random() * 0.5, dur + 0.02);
+    if (P.play === 'ost') {
+      const v = P.seq.replace(' ', '')[s];
+      if (v >= '0') note(chordTone(ch, P.low, Number(v)), dt, s % 4 === 0 ? 1 : 0.65, -0.25);
+      return;
+    }
+    if (P.play === 'pad') {
+      if (s === 0) for (let k = 0; k < P.n; k++) note(chordTone(ch, P.low, k), dt * steps, 0.8, P.n > 1 ? -0.5 + k / (P.n - 1) : 0);
+      return;
+    }
+    if (s % 2) return; // 以下都是八分音符
+    const e = s / 2;
+    if (P.play === 'tune') {
+      const n = tune?.find((x) => x.at === e);
+      if (n) note(n.midi + 12 * (P.oct || 0), n.len * dt * 2 * 0.96, n.at % 4 === 0 ? 1 : 0.88, 0.1);
+      return;
+    }
+    const v = P.seq[e];
+    if (!v || v === '.') return;
+    let hold = 1;
+    while (e + hold < P.seq.length && P.seq[e + hold] === '.') hold++;
+    const dur = hold * dt * 2;
+    if (P.play === 'arp') note(chordTone(ch, P.low, Number(v)), dur + 0.9, e === 0 ? 1 : 0.75, 0.3);
+    else if (P.play === 'bass') {
+      const root = rootFrom(ch.bass, P.low || (P.inst === 'lowGuitar' ? 40 : 33));
+      note(root + [0, 7, 12][v], dur * 0.95, e === 0 ? 1 : 0.8, 0);
+    } else if (P.play === 'strum') {
+      // 刷弦：一條一條弦掃過去；上刷只掃高音弦
+      const up = v === 'u';
+      const strings = up ? [4, 3, 2] : [0, 1, 2, 3, 4];
+      strings.forEach((k, j) => this.band.play(P.inst, this.bus, chordTone(ch, P.low, k) + this.shift, t + j * 0.011, dur + 0.15, vol * human * (up ? 0.55 : e % 4 === 0 ? 0.9 : 0.7), 0.35));
+    }
   }
 
   voice(out, f, t, dur, type, vol, attack) {

@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>雕刻版主角小樣</title>
+<!-- 模型由 scripts/character/build-hero.mjs 產生；這裡只看外觀，還沒接進遊戲。預設可拖曳旋轉；#sheet 是多角度拼圖 -->
+<style>
+  body { margin: 0; overflow: hidden; background: #59636d; font-family: "Microsoft JhengHei", sans-serif; }
+  canvas { display: block; }
+  .t { position: absolute; padding: 4px 12px; background: #15181dcc; color: #fff; border-radius: 6px; font-size: 18px; }
+</style>
+</head>
+<body>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { col, ink, LINE, eyeMaterial } from './ink-material.js';
+
+// ───── 各零件的上色 ─────
+const GOLD = '#d99a2b';
+const FACE = `
+  const vec3 EY = vec3(0.0312, 0.0, 0.0149);
+  float bump(float d, float s) { return exp(-(d * d) / (s * s)); }
+  float lidUp(float u) { return 0.0015 * u + 0.0053 * max(0.0, 1.0 - pow(abs(u + 0.1 * (1.0 - u * u)), 2.5)); }
+  float lidLo(float u) { return 0.0015 * u - 0.0040 * max(0.0, 1.0 - pow(abs(u - 0.16 * (1.0 - u * u)), 2.2)); }`;
+const PAINT = {
+  skin: ['#eeb795', { pars: FACE, inkAt: 0.12, shade: '#8a4a5a', depth: 0.06, soft: true, paint: `
+    vec3 h = vPos - vec3(0.0, 1.63, 0.012); float ax = abs(h.x);
+    if (h.z > 0.02) {
+      float eu = ax - EY.x, ek = 0.15 * exp(-(eu * eu + h.y * h.y) / (0.027 * 0.027)); ax = EY.x + eu * (1.0 - ek);
+      float y = h.y * (1.0 - ek), u = (ax - EY.x) / EY.z;
+      // 上眼線：往外眼角加粗並帶一點尾巴
+      float cu = clamp(u, -1.0, 1.0), top = y - lidUp(cu) - max(0.0, u - 1.0) * 0.004;
+      float th = mix(0.0012, 0.003, smoothstep(-0.9, 0.7, u)) * (1.0 - smoothstep(1.0, 1.42, u));
+      if (u > -1.08 && u < 1.42) inkAdd = max(inkAdd, (1.0 - aa(th, top)) * aa(-0.002, top));
+      float lo = lidLo(cu) - y;
+      if (u > -0.3 && u < 1.05) inkAdd = max(inkAdd, (1.0 - aa(0.0007, lo)) * aa(-0.0015, lo) * 0.8);
+      // 雙眼皮線
+      float cr = abs(y - lidUp(cu) - 0.0047 - 0.0012 * u);
+      if (u > -0.75 && u < 1.0) inkAdd = max(inkAdd, (1.0 - aa(0.00035, cr)) * 0.75);
+      // 眉毛：內側粗、外側收尖，邊緣帶毛流
+      float bt = (ax - 0.0125) / 0.043, by = 0.0135 + 0.0145 * bt - 0.0105 * bt * bt * bt;
+      float bw = 0.0036 * (1.0 - 0.75 * bt * bt) * smoothstep(-0.03, 0.05, bt), hair = 0.00022 * sin(ax * 2600.0 + y * 1500.0);
+      if (bt > -0.03 && bt < 1.0) { float bd = aa(0.0, bw + hair - abs(y - by)); c = mix(c, vec3(0.055, 0.028, 0.02), bd); }
+      // 嘴：唇色與唇線
+      float wy = y < -0.012 ? -0.012 + (y + 0.012) * 1.08 : y;
+      float my = -0.0668 + 0.0011 * bump(ax - 0.0085, 0.006) - 0.0006 * bump(ax, 0.004) + 0.0011 * smoothstep(0.013, 0.024, ax);
+      float s = clamp(ax / 0.0235, 0.0, 1.0), lip = aa(wy - my, 0.0052 * (1.0 - s * s)) * aa(my - wy, 0.0072 * (1.0 - s * s));
+      c = mix(c, c * vec3(0.86, 0.62, 0.62), lip * step(ax, 0.0235) * 0.75);
+      if (ax < 0.0245) inkAdd = max(inkAdd, 1.0 - aa(mix(0.00085, 0.0004, s), abs(wy - my)));
+      if (ax < 0.0085) inkAdd = max(inkAdd, (1.0 - aa(0.0005, abs(wy + 0.0815 - 14.0 * ax * ax))) * 0.45);
+    }
+    // 右臉一道舊傷疤
+    float sc = abs(h.x + 0.047 - (h.y + 0.03) * 0.42); if (h.z > 0.02 && h.y < -0.018 && h.y > -0.046) { c = mix(c, vec3(0.62, 0.2, 0.17), 1.0 - aa(0.0011 * (1.0 - pow(abs(h.y + 0.032) / 0.014, 2.0)), sc)); }` }],
+  hands: ['#eeb795', { inkAt: 0.3, shade: '#8a4a5a', paint: 'c = mix(c, vec3(0.93, 0.62, 0.52), aa(0.5, vData.b));' }],
+  shirt: ['#2a2c3d', { inkAt: 0.08, paint: '' }],
+  coat: ['#1f4a78', { side: THREE.DoubleSide, inkAt: 0.16, paint: `
+    if (vData.a > 0.5) { c = ${col('#7d1f26')}; }
+    else if (vPos.y < 0.9) {
+      float a = atan(vPos.x, vPos.z), v = (vPos.y - 0.468) / 0.105;
+      if (v > 0.0 && v < 1.0) { float e = texture2D(tEmb, vec2(a * 16.0 / 6.28318, v)).r; float k = aa(0.5, e); c = mix(c, ${col(GOLD)}, k); gMetal = k * 0.4; }
+    }
+    float k = aa(0.5, vData.b); c = mix(c, ${col(GOLD)}, k); gMetal = max(gMetal, k * 0.7);
+    inkAdd = max(inkAdd, 1.0 - aa(0.07, abs(vData.b - 0.42)));` }],
+  tabard: ['#8e2029', { inkAt: 0.2, paint: `
+    float v = (vPos.y - 0.575) / 0.1; if (v > 0.0 && v < 3.4) { float u = vPos.x / 0.098 + 0.5; float k = u > 0.0 && u < 1.0 ? aa(0.5, texture2D(tEmb, vec2(u, fract(v))).r) * step(fract(v), 0.9) : 0.0; c = mix(c, ${col(GOLD)}, k); gMetal = k * 0.4; }
+    float k = aa(0.5, vData.b); c = mix(c, ${col(GOLD)}, k); gMetal = max(gMetal, k * 0.7); inkAdd = max(inkAdd, 1.0 - aa(0.07, abs(vData.b - 0.42)));` }],
+  metal: ['#8fa0b3', { metal: 0.75, inkAt: 0.36, paint: `float k = aa(0.5, vData.b); c = mix(c, ${col(GOLD)}, k);` }],
+  leather: ['#6d4426', { metal: 0.12, inkAt: 0.42 }],
+  brass: [GOLD, { metal: 0.9, inkAt: 0.36 }],
+  scarf: ['#a3232b', { inkAt: 0.4 }],
+  bracer: ['#5d3a22', { metal: 0.15, inkAt: 0.4, paint: `c = mix(c, ${col(GOLD)}, aa(0.5, vData.b)); c = mix(c, ${col('#37241a')}, aa(0.5, vData.a));` }],
+  pants: ['#34323f', { inkAt: 0.4 }],
+  boots: ['#4b2f20', { metal: 0.12, inkAt: 0.1, paint: `c = mix(c, ${col('#2c1d17')}, aa(0.5, vData.a));` }],
+  blade: ['#b9c7d6', { metal: 0.8, inkAt: 0.3 }],
+  hair: ['#54301f', { inkAt: 0.3, depth: 0.8, shade: '#3a2450', paint: `
+    c *= mix(0.8, 1.12, smoothstep(0.0, 0.9, vData.b));
+    vec3 q = vPos - vec3(0.0, 1.63, 0.0); float band = q.y - 0.083 + 0.012 * sin(atan(q.x, q.z) * 21.0) * 0.6;
+    c = mix(c, ${col('#a8683f')}, (1.0 - aa(0.0065, abs(band))) * aa(0.55, vData.r) * 0.9);` }],
+};
+const ALIAS = { plate: 'metal', pauldronL: 'metal', pauldronR: 'metal', swordBrass: 'brass', swordGrip: 'leather' };
+const mats = Object.fromEntries(Object.entries(PAINT).map(([k, v]) => [k, ink(...v)]));
+
+// ───── 場景 ─────
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.shadowMap.enabled = true;
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#59636d');
+scene.add(new THREE.HemisphereLight('#e8ecff', '#8a7a80', 0.95));
+const sun = new THREE.DirectionalLight('#fff0dc', 2.7);
+sun.position.set(2.2, 4.2, 3.6);
+sun.castShadow = true;
+sun.shadow.mapSize.set(4096, 4096);
+sun.shadow.radius = 1;
+sun.shadow.normalBias = 0.012;
+Object.assign(sun.shadow.camera, { left: -1.4, right: 1.4, top: 1.6, bottom: -1.6, near: 1, far: 12 });
+sun.target.position.set(0, 0.9, 0);
+scene.add(sun, sun.target);
+const ground = new THREE.Mesh(new THREE.CircleGeometry(12, 64), new THREE.ShadowMaterial({ opacity: 0.28 }));
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true;
+scene.add(ground);
+
+const { scene: hero } = await new GLTFLoader().loadAsync('/models/hero.glb?' + Date.now());
+const list = []; let tri = 0;
+hero.traverse((o) => { if (o.isSkinnedMesh) list.push(o); });
+for (const o of list) {
+  tri += o.geometry.index.count / 3;
+  if (o.name === 'eyes') { o.geometry.attributes.uv.array.forEach((v, i, a) => { a[i] = i % 2 ? 0.5 + v * 0.5 : 0.5 + v * 0.5; }); o.material = eyeMaterial('#3f86c4'); o.frustumCulled = false; continue; }
+  const c = o.geometry.attributes.color; o.geometry.setAttribute('aData', c); o.geometry.deleteAttribute('color');
+  o.material = mats[ALIAS[o.name] || o.name];
+  o.castShadow = true; o.receiveShadow = !['skin', 'hair'].includes(o.name); o.frustumCulled = false;
+  const line = new THREE.SkinnedMesh(o.geometry, LINE); line.bind(o.skeleton, o.bindMatrix); line.frustumCulled = false; o.parent.add(line);
+}
+scene.add(hero);
+const J = (n) => hero.getObjectByName(n);
+const pose = (o) => { for (const [n, r] of Object.entries(o)) J(n).rotation.set(...r); };
+pose({ armL: [0.06, 0, 0.2], elbowL: [-0.28, 0, 0], gripL: [0, 0, -0.35], grip2L: [0, 0, -0.4], armR: [0.1, 0, -0.27], elbowR: [-0.5, 0, 0], handR: [0.95, 0, 0], gripR: [0, 0, 1.05], grip2R: [0, 0, 1.25], head: [0.02, 0.05, 0], legL: [0, 0.12, 0.05], legR: [0, -0.2, -0.05] });
+
+const cam = new THREE.PerspectiveCamera(22, 1, 0.05, 60), rad = THREE.MathUtils.degToRad;
+const look = (ang, y, dist, x = 0, up = 0) => { cam.position.set(x + Math.sin(rad(ang)) * dist, y + up, Math.cos(rad(ang)) * dist); cam.lookAt(x, y, 0); };
+if (location.hash.startsWith('#sheet')) {
+  const W = 1600, H = 1240;
+  renderer.setSize(W, H); renderer.setScissorTest(true);
+  for (const [x, y, w, h, label, aim] of [
+    [0, 0, 620, 1240, '全身', () => look(16, 0.9, 5.3, -0.08, 0.25)],
+    [620, 0, 490, 620, '臉：正面', () => look(4, 1.615, 1.0)],
+    [1110, 0, 490, 620, '臉：斜側', () => look(46, 1.615, 1.0, 0, 0.04)],
+    [620, 620, 490, 620, '胸甲、肩甲、腰帶', () => look(24, 1.19, 1.75, 0.04, 0.05)],
+    [1110, 620, 490, 620, '背面', () => look(205, 0.92, 5.4, 0, 0.25)],
+  ]) {
+    cam.aspect = w / h; cam.updateProjectionMatrix(); aim();
+    renderer.setViewport(x, H - y - h, w, h); renderer.setScissor(x, H - y - h, w, h); renderer.render(scene, cam);
+    const d = document.createElement('div'); d.className = 't'; d.textContent = label; d.style.left = x + 10 + 'px'; d.style.top = y + 10 + 'px'; document.body.append(d);
+  }
+} else {
+  const ctl = new OrbitControls(cam, renderer.domElement);
+  ctl.target.set(0, 0.95, 0); cam.position.set(1.4, 1.35, 4.6);
+  const fit = () => { renderer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); };
+  addEventListener('resize', fit); fit();
+  renderer.setAnimationLoop(() => { ctl.update(); renderer.render(scene, cam); });
+}
+window.__hero = { hero, tri, pose, cam };
+</script>
+</body>
+</html>

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>主角全身</title>
+<!-- 頭：hero_soft.py --style=anime；身體與服裝：hero_outfit.py。預設可拖曳旋轉；#sheet 是多角度拼圖 -->
+<style>
+  body { margin: 0; overflow: hidden; background: #59607a; font-family: "Microsoft JhengHei", sans-serif; }
+  canvas { display: block; }
+  .t { position: absolute; padding: 4px 12px; background: #15181dcc; color: #fff; border-radius: 6px; font-size: 18px; }
+</style>
+</head>
+<body>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { studio, outfitMaterials } from './soft-material.js';
+import { loadHead } from './soft-hero.js';
+
+const sheet = location.hash === '#sheet';
+const renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: sheet, powerPreference: 'high-performance' });
+renderer.setPixelRatio(sheet ? 1 : Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true; renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 0.95;
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#5a607c'); scene.fog = new THREE.Fog('#5a607c', 7, 16);
+const [{ group: head, info }, body] = await Promise.all([loadHead(), new GLTFLoader().loadAsync('/models/hero_outfit.glb?' + Date.now())]);
+const { ground, head: hs } = body.scene.userData, ey = info.eye[1];
+head.remove(head.getObjectByName('shirt'));
+{ // 脖子以下的皮膚被衣服蓋住，不畫
+  const g = head.getObjectByName('skin').geometry, p = g.attributes.position, a = g.index.array, k = [];
+  for (let i = 0; i < a.length; i += 3) if (p.getY(a[i]) > ey - 0.17 && Math.abs(p.getX(a[i])) < 0.078) k.push(a[i], a[i + 1], a[i + 2]);
+  g.setIndex(k);
+}
+const M = outfitMaterials();
+for (const o of body.scene.children) {
+  const g = o.geometry; g.setAttribute('aData', g.attributes.color); g.deleteAttribute('color'); g.setAttribute('aSm', g.attributes.normal);
+  o.material = M[o.name]; o.castShadow = o.receiveShadow = true;
+}
+head.scale.setScalar(hs.scale); head.position.fromArray(hs.pivot).multiplyScalar(1 - hs.scale); head.position.y -= hs.drop; // 頭放大成動漫比例，支點在頸根
+const hero = new THREE.Group(); hero.add(head, body.scene); hero.position.y = -ground; scene.add(hero);
+const key = studio(scene, renderer, { eye: [0, 1.0, 0] });
+key.shadow.mapSize.set(4096, 4096); key.shadow.radius = 3; Object.assign(key.shadow.camera, { left: -1.1, right: 1.1, top: 1.1, bottom: -1.1 });
+const floor = new THREE.Mesh(new THREE.CircleGeometry(12, 64), new THREE.MeshStandardMaterial({ color: '#5d6278', roughness: 0.95 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+
+const cam = new THREE.PerspectiveCamera(20, 1, 0.05, 60), rad = THREE.MathUtils.degToRad;
+const look = (a, d, y = 0.92, up = 0.1) => { cam.position.set(Math.sin(rad(a)) * d, y + up, Math.cos(rad(a)) * d); cam.lookAt(0, y, 0); };
+const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
+const fx = new EffectComposer(renderer, target); fx.addPass(new RenderPass(scene, cam)); fx.addPass(new UnrealBloomPass(new THREE.Vector2(4, 4), 0.14, 0.7, 0.8)); fx.addPass(new OutputPass());
+const size = (w, h) => { renderer.setSize(w, h); fx.setPixelRatio(renderer.getPixelRatio()); fx.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); };
+if (sheet) {
+  const out = document.createElement('canvas'); out.width = 2000; out.height = 1300; document.body.append(out); const g = out.getContext('2d');
+  for (const [x, y, w, h, t, aim] of [
+    [0, 0, 560, 1300, '正面', () => look(0, 5.8)], [560, 0, 560, 1300, '斜側', () => look(35, 5.8)], [1120, 0, 440, 650, '背面', () => look(180, 5.8)], [1560, 0, 440, 650, '側面', () => look(-90, 5.8)],
+    [1120, 650, 440, 650, '上半身', () => look(22, 2.5, 1.32, 0.02)], [1560, 650, 440, 650, '腰部以下', () => look(-28, 2.9, 0.55, 0.25)],
+  ]) {
+    size(w, h); aim(); fx.render(); g.drawImage(renderer.domElement, x, y);
+    const d = document.createElement('div'); d.className = 't'; d.textContent = t; d.style.left = x + 10 + 'px'; d.style.top = y + 10 + 'px'; document.body.append(d);
+  }
+} else {
+  document.body.prepend(renderer.domElement);
+  const ctl = new OrbitControls(cam, renderer.domElement); look(25, 5.8); ctl.target.set(0, 0.92, 0);
+  const fit = () => size(innerWidth, innerHeight); addEventListener('resize', fit); fit();
+  // 有轉動才重畫，放著不動時不佔顯示卡
+  let wait = false; const draw = () => { if (!wait) { wait = true; requestAnimationFrame(() => { wait = false; fx.render(); }); } };
+  ctl.addEventListener('change', draw); addEventListener('resize', draw); ctl.update(); draw(); setTimeout(draw, 300);
+  window.__full = { draw, renderer, fx, scene, cam, ctl, look, THREE };
+}
+</script>
+</body>
+</html>
